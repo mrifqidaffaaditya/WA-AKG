@@ -1,3 +1,16 @@
+## [v1.7.1-hotfix.1] - 2026-12-01
+
+Hotfix for WhatsApp sessions that stopped connecting after WhatsApp Web raised the minimum accepted client version. Affected instances were closed during the Noise handshake with `405 Connection Failure` (occasionally `428`), retried three times, and auto-stopped before any QR code was emitted.
+
+### Fixed
+- **Baileys 405 `Connection Failure` / Sessions Not Connecting**:
+  - `src/modules/whatsapp/instance.ts` now resolves the client version from `fetchLatestWaWebVersion()` (the version WhatsApp Web itself serves) and only falls back to `fetchLatestBaileysVersion()` when that fetch fails. The repo-tracked version trails the live client by several million builds, which WhatsApp now rejects with `405 client_too_old`.
+  - Both helpers return `{ version, isLatest, error }` instead of throwing, so a resolved version is kept as `lastGood` and `isLatest` is checked explicitly; stale or failed lookups are logged instead of silently reusing the bundled version.
+  - `version` is only passed to `makeWASocket` when resolution succeeds, avoiding the `Cannot read properties of undefined (reading 'join')` crash caused by an explicit `version: undefined`.
+  - Auto-reconnect re-resolves the version on every attempt, so an instance recovers on its next retry once WhatsApp Web serves a newer build.
+
+---
+
 ## [v1.7.1] - 2026-11-23
 
 WA-AKG v1.7.1 is a comprehensive feature and maintenance release delivering complete multi-format broadcast capabilities (media, documents, voice notes, and interactive buttons), recipient CSV/TXT contact importing with Excel-compatible templates, Baileys onWhatsApp recipient verification, dynamic auto-reply URL evaluations, configurable sticker background removal API, interactive button delivery fixes in direct chats, and critical UI/UX improvements across the live chat and dashboard.
