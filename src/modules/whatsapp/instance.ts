@@ -1,6 +1,7 @@
 import makeWASocket, {
     DisconnectReason,
     fetchLatestBaileysVersion,
+    fetchLatestWaWebVersion,
     makeCacheableSignalKeyStore,
     WASocket,
     ConnectionState
@@ -19,6 +20,29 @@ import { logger } from "@/lib/logger";
 import { isInteractiveContent, handleInteractiveMessageDispatch } from "./interactive";
 
 const MAX_RECONNECT_ATTEMPTS = 3;
+
+/**
+ * Resolve the WhatsApp Web client version dynamically.
+ * `fetchLatestBaileysVersion` only tracks the Baileys repo and can trail the
+ * live client version, which makes WhatsApp close the handshake with
+ * 405/428 "Connection Failure" before any QR is emitted. Prefer the version
+ * WhatsApp Web itself serves, and only fall back when that fetch fails.
+ * Neither helper throws: they return `{ version, isLatest, error }`.
+ */
+async function resolveWaWebVersion(): Promise<[number, number, number] | undefined> {
+    let lastGood: [number, number, number] | undefined;
+    for (const fetchVersion of [fetchLatestWaWebVersion, fetchLatestBaileysVersion]) {
+        try {
+            const { version, isLatest, error } = await fetchVersion();
+            if (version) lastGood = version as [number, number, number];
+            if (error) logger.warn("Instance", `WA version fetch failed: ${String(error)}`);
+            if (isLatest) return version as [number, number, number];
+        } catch (e) {
+            logger.warn("Instance", "WA version fetch threw", e);
+        }
+    }
+    return lastGood;
+}
 
 export class WhatsAppInstance {
     socket: WASocket | null = null;
@@ -56,10 +80,10 @@ export class WhatsAppInstance {
         const botConfig = (sessionData as any)?.botConfig;
 
         const { state, saveCreds } = await usePrismaAuthState(this.sessionId);
-        const { version } = await fetchLatestBaileysVersion();
+        const version = await resolveWaWebVersion();
 
         this.socket = makeWASocket({
-            version,
+            ...(version ? { version } : {}),
             logger: pino({ level: process.env.BAILEYS_LOG_LEVEL || "error" }) as any,
             printQRInTerminal: false,
             auth: {
