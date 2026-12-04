@@ -187,7 +187,7 @@ export function setupSocket(io: Server) {
                 }
 
                 socket.join(sessionId);
-                logger.debug("Socket", `Socket ${socket.id} (User: ${socket.data.user.id}) joined session room: ${sessionId}`);
+                logger.info("Socket", `Socket ${socket.id} (User: ${socket.data.user.id}) joined session room: ${sessionId}`);
             } catch (err) {
                 logger.error("Socket", `Error joining session ${sessionId}:`, err);
                 socket.emit("error", { message: "Error joining session room" });
