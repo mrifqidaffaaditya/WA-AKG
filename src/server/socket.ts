@@ -44,6 +44,34 @@ export function setupSocket(io: Server) {
                 logger.debug("Socket", "next-auth/jwt module unavailable:", err);
             }
 
+            /**
+             * Resolve a decoded JWT to a live user.
+             *
+             * NextAuth v5 puts the user id in the `sub` claim for the JWT
+             * strategy, while older tokens used a custom `id` claim. Accepting
+             * only `id` silently rejected every real session, which made
+             * realtime updates appear dead until the client happened to
+             * reconnect with a different token. We also read the role from the
+             * database so role changes take effect without a new login.
+             */
+            const resolveUser = async (decoded: any) => {
+                if (!decoded) return null;
+                const userId = (decoded.id || decoded.sub) as string | undefined;
+                if (!userId) return null;
+
+                const dbUser = await prisma.user.findUnique({
+                    where: { id: userId },
+                    select: { id: true, role: true, email: true }
+                });
+                if (!dbUser) return null;
+
+                return {
+                    id: dbUser.id,
+                    role: dbUser.role || (decoded.role as string) || "USER",
+                    email: dbUser.email || (decoded.email as string) || ""
+                };
+            };
+
             if (decodeJwt && secret) {
                 // Check auth token in handshake payload or Authorization header
                 const authToken = (socket.handshake.auth?.token as string) ||
@@ -58,12 +86,9 @@ export function setupSocket(io: Server) {
                                 salt
                             });
 
-                            if (decoded && decoded.id) {
-                                socket.data.user = {
-                                    id: decoded.id as string,
-                                    role: (decoded.role as string) || "USER",
-                                    email: (decoded.email as string) || ""
-                                };
+                            const user = await resolveUser(decoded);
+                            if (user) {
+                                socket.data.user = user;
                                 return next();
                             }
                         } catch {
@@ -83,12 +108,9 @@ export function setupSocket(io: Server) {
                                 salt: cookieName
                             });
 
-                            if (decoded && decoded.id) {
-                                socket.data.user = {
-                                    id: decoded.id as string,
-                                    role: (decoded.role as string) || "USER",
-                                    email: (decoded.email as string) || ""
-                                };
+                            const user = await resolveUser(decoded);
+                            if (user) {
+                                socket.data.user = user;
                                 return next();
                             }
                         } catch (e) {

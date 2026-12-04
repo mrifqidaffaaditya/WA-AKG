@@ -237,7 +237,7 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
     // Interactive message dialog state
     const [interactiveDialogOpen, setInteractiveDialogOpen] = useState(false);
 
-    const { getSocket, joinSession } = useSocket();
+    const { socket, joinSession } = useSocket();
     const getDateLabel = useDateLabel();
 
     const scrollToBottom = useCallback((smooth = true) => {
@@ -271,7 +271,6 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
 
     // Socket real-time
     useEffect(() => {
-        const socket = getSocket();
         if (!socket) return;
         const onConnect = () => joinSession(sessionId);
         if (socket.connected) joinSession(sessionId);
@@ -288,7 +287,7 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
         };
         socket.on("message.update", handler);
         return () => { socket.off("connect", onConnect); socket.off("message.update", handler); };
-    }, [sessionId, jid, getSocket, joinSession]);
+    }, [sessionId, jid, socket, joinSession]);
 
     useEffect(() => { if (autoScroll) scrollToBottom(false); }, [messages, autoScroll, scrollToBottom]);
 

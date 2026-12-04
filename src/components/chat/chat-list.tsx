@@ -303,7 +303,7 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
     // Label dots per JID — {colorHex}[]
     const [chatLabelMap, setChatLabelMap] = useState<Map<string, {colorHex: string}[]>>(new Map());
 
-    const { getSocket, joinSession } = useSocket();
+    const { socket, joinSession } = useSocket();
     const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const cursorRef = useRef<string | undefined>(undefined);
     const chatsRef = useRef<ChatContact[]>(chats);
@@ -370,7 +370,6 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
     }, [fetchChats, filterReady]);
 
     useEffect(() => {
-        const socket = getSocket();
         if (!socket) return;
         const onConnect = () => joinSession(sessionId);
         if (socket.connected) joinSession(sessionId);
@@ -399,7 +398,7 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
         };
         socket.on("message.update", handler);
         return () => { socket.off("connect", onConnect); socket.off("message.update", handler); };
-    }, [sessionId, getSocket, joinSession, fetchChats, filter]);
+    }, [sessionId, socket, joinSession, fetchChats, filter]);
 
     // Fetch label assignments for all chats
     useEffect(() => {

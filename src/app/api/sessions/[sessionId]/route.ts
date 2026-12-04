@@ -27,16 +27,9 @@ export async function GET(
             where: { sessionId },
             include: {
                 botConfig: true,
-                webhooks: true,
-                _count: {
-                    select: {
-                        groups: true,
-                        messages: true,
-                        contacts: true,
-                        autoReplies: true,
-                        scheduledMessages: true
-                    }
-                }
+                webhooks: true
+                // Relation counts are intentionally omitted: the session detail UI
+                // does not render them and they force expensive COUNT(*) subqueries.
             }
         });
 

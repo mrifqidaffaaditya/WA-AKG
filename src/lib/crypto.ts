@@ -6,14 +6,52 @@ const IV_LENGTH = 12; // Standard 96-bit IV for GCM
 const PREFIX = "enc:v1:";
 
 /**
- * Derives a 32-byte encryption key from environment secrets.
+ * Derives a 32-byte encryption key from a secret.
+ */
+function deriveKey(secret: string): Buffer {
+    return crypto.createHash("sha256").update(secret).digest();
+}
+
+/**
+ * Returns every key that may have been used to encrypt stored data.
+ *
+ * Primary key: ENCRYPTION_KEY (recommended), falling back to AUTH_SECRET for
+ * backwards compatibility.
+ *
+ * Legacy keys: ENCRYPTION_KEY_OLD / ENCRYPTION_KEY_PREVIOUS (comma-separated
+ * allowed). These make key rotation safe: new writes use the primary key while
+ * existing rows encrypted with an older key can still be read. This is what
+ * previously broke WhatsApp sessions (and forced users to re-login) whenever
+ * AUTH_SECRET changed.
+ */
+function getDecryptionSecrets(): string[] {
+    const raw = [
+        process.env.ENCRYPTION_KEY,
+        process.env.ENCRYPTION_KEY_OLD,
+        process.env.ENCRYPTION_KEY_PREVIOUS,
+        process.env.AUTH_SECRET,
+    ];
+
+    const secrets: string[] = [];
+    for (const value of raw) {
+        if (!value) continue;
+        for (const candidate of value.split(",")) {
+            const trimmed = candidate.trim();
+            if (trimmed && !secrets.includes(trimmed)) secrets.push(trimmed);
+        }
+    }
+    return secrets;
+}
+
+/**
+ * Primary key used for encrypting new values.
  */
 function getDerivedKey(): Buffer {
-    const secret = process.env.ENCRYPTION_KEY || process.env.AUTH_SECRET;
-    if (!secret) {
+    const secrets = getDecryptionSecrets();
+    if (secrets.length === 0) {
         throw new Error("ENCRYPTION_KEY or AUTH_SECRET must be defined in environment variables");
     }
-    return crypto.createHash("sha256").update(secret).digest();
+    return deriveKey(secrets[0]);
 }
 
 /**
@@ -46,27 +84,33 @@ export function decryptData(data: string): string {
         return data;
     }
 
-    try {
-        const key = getDerivedKey();
-        const raw = data.substring(PREFIX.length);
-        const parts = raw.split(":");
-        if (parts.length !== 3) {
-            throw new Error("Invalid encrypted payload structure");
-        }
-
-        const [ivHex, tagHex, encryptedHex] = parts;
-        const iv = Buffer.from(ivHex, "hex");
-        const tag = Buffer.from(tagHex, "hex");
-
-        const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
-        decipher.setAuthTag(tag);
-
-        let decrypted = decipher.update(encryptedHex, "hex", "utf8");
-        decrypted += decipher.final("utf8");
-
-        return decrypted;
-    } catch (err: any) {
-        logger.error("Crypto", "Decryption failed:", err.message);
+    const raw = data.substring(PREFIX.length);
+    const parts = raw.split(":");
+    if (parts.length !== 3) {
+        logger.error("Crypto", "Decryption failed: Invalid encrypted payload structure");
         throw new Error("Failed to decrypt data payload");
     }
+
+    const [ivHex, tagHex, encryptedHex] = parts;
+    const iv = Buffer.from(ivHex, "hex");
+    const tag = Buffer.from(tagHex, "hex");
+
+    // Try the primary key first, then any configured legacy keys.
+    let lastError: any = null;
+    for (const secret of getDecryptionSecrets()) {
+        try {
+            const decipher = crypto.createDecipheriv(ALGORITHM, deriveKey(secret), iv);
+            decipher.setAuthTag(tag);
+
+            let decrypted = decipher.update(encryptedHex, "hex", "utf8");
+            decrypted += decipher.final("utf8");
+
+            return decrypted;
+        } catch (err) {
+            lastError = err;
+        }
+    }
+
+    logger.error("Crypto", "Decryption failed:", lastError?.message || "no matching key");
+    throw new Error("Failed to decrypt data payload");
 }

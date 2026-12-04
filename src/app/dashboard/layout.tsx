@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { Navbar } from "@/components/dashboard/navbar";
 import { SessionProvider } from "@/components/dashboard/session-provider";
+import { SocketProvider } from "@/components/chat/socket-context";
 import { SidebarProvider } from "@/components/dashboard/sidebar-context";
 import { SidebarShell } from "@/components/dashboard/sidebar-shell";
 import { UpdateChecker } from "@/components/dashboard/update-checker";
@@ -23,6 +24,7 @@ export default async function DashboardLayout({
 
     return (
         <SessionProvider>
+            <SocketProvider>
             <SidebarProvider>
                 <UpdateChecker />
                 <RegistrationWarning
@@ -54,6 +56,7 @@ export default async function DashboardLayout({
                     <Toaster />
                 </div>
             </SidebarProvider>
+            </SocketProvider>
         </SessionProvider>
     );
 }

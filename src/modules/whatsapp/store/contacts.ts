@@ -68,53 +68,60 @@ export function bindContactSync(sock: WASocket, sessionId: string) {
         
         logger.info("Store", `Received messaging history: ${chats.length} chats, ${contacts?.length || 0} contacts, ${messages.length} messages`);
         
-        // Sync chats as contacts (for personal chats)
-        for (const chat of chats) {
+        // Merge chats + contacts into a single JID -> profile map, then insert
+        // in bulk. Doing one upsert per contact made large history syncs slow.
+        const profileMap = new Map<string, {
+            jid: string;
+            lid?: string;
+            name?: string;
+            notify?: string;
+            verifiedName?: string;
+        }>();
+
+        for (const chat of chats as any[]) {
+            if (!chat?.id || chat.id.includes('@g.us') || chat.id.includes('@broadcast')) continue;
+            profileMap.set(chat.id, {
+                jid: chat.id,
+                lid: chat.lid || undefined,
+                name: chat.name || undefined,
+                notify: chat.notify || undefined,
+            });
+        }
+
+        for (const contact of (contacts || []) as any[]) {
+            if (!contact?.id) continue;
+            const existing = profileMap.get(contact.id);
+            profileMap.set(contact.id, {
+                jid: contact.id,
+                lid: contact.lid || existing?.lid,
+                name: contact.name || contact.notify || existing?.name,
+                notify: contact.notify || existing?.notify,
+                verifiedName: contact.verifiedName || existing?.verifiedName,
+            });
+        }
+
+        const rows = [...profileMap.values()].map(p => ({
+            sessionId: dbSessionId as string,
+            jid: p.jid,
+            lid: p.lid,
+            name: p.name,
+            notify: p.notify,
+            verifiedName: p.verifiedName,
+        }));
+
+        let inserted = 0;
+        for (let i = 0; i < rows.length; i += 500) {
             try {
-                if (!chat.id || chat.id.includes('@g.us') || chat.id.includes('@broadcast')) continue;
-                
-                await prisma.contact.upsert({
-                    where: { sessionId_jid: { sessionId: dbSessionId, jid: chat.id } },
-                    create: {
-                        sessionId: dbSessionId,
-                        jid: chat.id,
-                        name: chat.name || undefined,
-                        notify: (chat as any).notify || undefined
-                    },
-                    update: {
-                        name: chat.name || undefined
-                    }
+                const result = await prisma.contact.createMany({
+                    data: rows.slice(i, i + 500),
+                    skipDuplicates: true
                 });
+                inserted += result.count;
             } catch (e) {
-                logger.error("Store", `Failed to sync chat contact ${chat.id}`, e);
+                logger.error("Store", `Failed to bulk-sync contacts (batch ${i})`, e);
             }
         }
-        
-        // Sync explicit contacts
-        if (contacts) {
-            for (const contact of contacts) {
-                try {
-                    if (!contact.id) continue;
-                    
-                    await prisma.contact.upsert({
-                        where: { sessionId_jid: { sessionId: dbSessionId, jid: contact.id } },
-                        create: {
-                            sessionId: dbSessionId,
-                            jid: contact.id,
-                            name: contact.name || contact.notify,
-                            notify: contact.notify
-                        },
-                        update: {
-                            name: contact.name || undefined,
-                            notify: contact.notify || undefined
-                        }
-                    });
-                } catch (e) {
-                    logger.error("Store", `Failed to sync contact ${contact.id}`, e);
-                }
-            }
-        }
-        
-        logger.success("Store", `Synced contacts from messaging history for session ${sessionId}`);
+
+        logger.success("Store", `Synced ${inserted}/${rows.length} new contacts from messaging history for session ${sessionId}`);
     });
 }

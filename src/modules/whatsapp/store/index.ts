@@ -101,17 +101,46 @@ export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server |
             dbSessionId = session.id;
         }
 
-        // Save all historical messages
+        // Save all historical messages in bulk. The previous implementation did
+        // a findUnique + create + contact upsert (+ media download) per message,
+        // which turned a large history sync into hundreds of thousands of
+        // queries and made MariaDB spike for minutes.
         if (messages && messages.length > 0) {
             logger.info("Store", `Syncing ${messages.length} historical messages...`);
+
+            // Resolve LID -> phone JID using the contacts/chats included in the
+            // same history payload, so we don't hit the DB per message.
+            const lidMap = new Map<string, string>();
+            for (const c of (contacts || []) as any[]) {
+                if (c?.id && c?.lid) lidMap.set(c.lid, c.id);
+            }
+            for (const c of (chats || []) as any[]) {
+                if (c?.id && c?.lid) lidMap.set(c.lid, c.id);
+            }
+
+            const rows: any[] = [];
             for (const msg of messages) {
                 try {
-                    await processAndSaveMessage(msg, dbSessionId, sessionId, false, sock, undefined, io);
+                    const row = buildHistoryMessageRow(msg, dbSessionId, lidMap);
+                    if (row) rows.push(row);
                 } catch (error) {
-                    logger.error("Store", "Error saving historical message", error);
+                    logger.error("Store", "Error preparing historical message", error);
                 }
             }
-            logger.success("Store", `Finished syncing ${messages.length} historical messages`);
+
+            let inserted = 0;
+            for (const batch of chunkArray(rows, 500)) {
+                try {
+                    const result = await prisma.message.createMany({
+                        data: batch,
+                        skipDuplicates: true
+                    });
+                    inserted += result.count;
+                } catch (error) {
+                    logger.error("Store", "Error bulk-saving historical messages", error);
+                }
+            }
+            logger.success("Store", `Finished syncing ${inserted}/${rows.length} historical messages (${messages.length} received)`);
         }
 
 
@@ -268,6 +297,192 @@ export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server |
     });
 };
 
+/**
+ * Extract a human-readable body + message type from a Baileys message.
+ * Shared by the live path and the bulk history path.
+ */
+function extractMessageContent(msg: WAMessage): { text: string; messageType: string } {
+    const messageContent = normalizeMessageContent(msg.message);
+    let text = "";
+    let messageType = "TEXT";
+
+    // Check for interactive message (native flow / viewOnce wrapper)
+    const rawMsg = msg.message as any;
+    const interactiveMsg = messageContent?.interactiveMessage ||
+        rawMsg?.viewOnceMessage?.message?.interactiveMessage ||
+        rawMsg?.viewOnceMessageV2?.message?.interactiveMessage;
+
+    // Extract content based on message type
+    if (interactiveMsg) {
+        messageType = "TEXT";
+        const title = interactiveMsg.header?.title ? `*${interactiveMsg.header.title}*\n` : "";
+        const body = interactiveMsg.body?.text || "";
+        const footer = interactiveMsg.footer?.text ? `\n_${interactiveMsg.footer.text}_` : "";
+
+        let buttonList = "";
+        const rawBtns = interactiveMsg.nativeFlowMessage?.buttons || [];
+        if (Array.isArray(rawBtns) && rawBtns.length > 0) {
+            const btnTitles = rawBtns.map((b: any) => {
+                try {
+                    const parsed = typeof b.buttonParamsJson === "string" ? JSON.parse(b.buttonParamsJson) : b.buttonParamsJson;
+                    return `[🔘 ${parsed?.display_text || parsed?.title || b.name}]`;
+                } catch {
+                    return `[🔘 ${b.name}]`;
+                }
+            });
+            buttonList = `\n\n${btnTitles.join("  ")}`;
+        }
+
+        text = `${title}${body}${footer}${buttonList}`.trim() || "[Interactive Message]";
+    } else if (messageContent?.interactiveResponseMessage) {
+        messageType = "TEXT";
+        const rm = messageContent.interactiveResponseMessage;
+        const nativeParams = rm.nativeFlowResponseMessage?.paramsJson;
+        let selectedId = "";
+        try {
+            if (nativeParams) {
+                const parsed = JSON.parse(nativeParams);
+                selectedId = parsed.id || parsed.item_id || "";
+            }
+        } catch { }
+        const bodyText = rm.body?.text || "";
+        const choice = bodyText || selectedId;
+        text = choice ? `🔘 [Interactive Response] ${choice}` : "🔘 [Interactive Response]";
+    } else if (messageContent?.buttonsResponseMessage) {
+        messageType = "TEXT";
+        const bm = messageContent.buttonsResponseMessage;
+        const choice = bm.selectedDisplayText || bm.selectedButtonId || "";
+        text = choice ? `🔘 [Button Response] ${choice}` : "🔘 [Button Response]";
+    } else if (messageContent?.listResponseMessage) {
+        messageType = "TEXT";
+        const lm = messageContent.listResponseMessage;
+        const choice = lm.title || lm.singleSelectReply?.selectedRowId || "";
+        text = choice ? `📋 [List Response] ${choice}` : "📋 [List Response]";
+    } else if (messageContent?.templateButtonReplyMessage) {
+        messageType = "TEXT";
+        const tm = messageContent.templateButtonReplyMessage;
+        const choice = tm.selectedDisplayText || tm.selectedId || "";
+        text = choice ? `🔘 [Button Reply] ${choice}` : "🔘 [Button Reply]";
+    } else if (messageContent?.conversation) {
+        text = messageContent.conversation;
+    } else if (messageContent?.extendedTextMessage?.text) {
+        text = messageContent.extendedTextMessage.text;
+    } else if (messageContent?.imageMessage) {
+        messageType = "IMAGE";
+        text = messageContent.imageMessage.caption || "";
+    } else if (messageContent?.videoMessage) {
+        messageType = "VIDEO";
+        text = messageContent.videoMessage.caption || "";
+    } else if (messageContent?.audioMessage) {
+        messageType = "AUDIO";
+    } else if (messageContent?.documentMessage) {
+        messageType = "DOCUMENT";
+        text = messageContent.documentMessage.fileName || "";
+    } else if (messageContent?.stickerMessage) {
+        messageType = "STICKER";
+    } else if (messageContent?.locationMessage) {
+        messageType = "LOCATION";
+        text = `${messageContent.locationMessage.degreesLatitude},${messageContent.locationMessage.degreesLongitude}`;
+    } else if (messageContent?.contactMessage) {
+        messageType = "CONTACT";
+        text = messageContent.contactMessage.displayName || "";
+    }
+
+    return { text, messageType };
+}
+
+const HISTORY_IGNORED_TYPES = new Set([
+    'protocolMessage',
+    'senderKeyDistributionMessage',
+    'reactionMessage',
+    'keepInChatMessage'
+]);
+
+function chunkArray<T>(items: T[], size: number): T[][] {
+    const chunks: T[][] = [];
+    for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
+    return chunks;
+}
+
+/**
+ * Convert a history-sync message into a DB row (no media download, no contact
+ * upsert, no LID DB lookups — those made initial history sync crawl).
+ */
+type HistoryMessageRow = {
+    sessionId: string;
+    remoteJid: string;
+    senderJid: string | null;
+    fromMe: boolean;
+    keyId: string;
+    pushName: string | null;
+    type: string;
+    content: string;
+    mediaUrl: null;
+    status: "SENT" | "PENDING";
+    timestamp: Date;
+    quoteId: string | null;
+};
+
+function buildHistoryMessageRow(
+    msg: WAMessage,
+    dbSessionId: string,
+    lidMap: Map<string, string>
+): HistoryMessageRow | null {
+    const keyId = msg.key?.id;
+    const remoteJid = msg.key?.remoteJid;
+    if (!msg.message || !keyId || !remoteJid) return null;
+
+    const messageKeys = Object.keys(msg.message);
+    if (messageKeys.length === 0 || messageKeys.every(k => HISTORY_IGNORED_TYPES.has(k))) return null;
+    // Edits/revokes are applied later by the live handler; don't import them as new messages.
+    if (messageKeys.includes('protocolMessage')) return null;
+
+    const fromMe = !!msg.key.fromMe;
+    const isGroup = remoteJid.endsWith("@g.us");
+    const remoteJidAlt = msg.key.remoteJidAlt;
+
+    const resolve = (jid?: string | null) => (jid && lidMap.get(jid)) || jid || null;
+
+    const normalizedRemoteJid = resolve(remoteJid) || remoteJid;
+    let senderJid: string | null = fromMe
+        ? null
+        : (isGroup
+            ? (msg.key.participant || msg.participant || null)
+            : (remoteJidAlt || remoteJid));
+    if (senderJid) senderJid = resolve(senderJid);
+
+    const { text, messageType } = extractMessageContent(msg);
+    const timestamp = msg.messageTimestamp
+        ? new Date((typeof msg.messageTimestamp === 'number' ? msg.messageTimestamp : Number(msg.messageTimestamp)) * 1000)
+        : new Date();
+
+    // Extract quoted message id (stanzaId) when present
+    let quoteId: string | null = null;
+    const msgObj = msg.message as any;
+    for (const key of Object.keys(msgObj)) {
+        const inner = msgObj[key];
+        if (inner && typeof inner === 'object' && 'contextInfo' in inner) {
+            const contextInfo = (inner as any).contextInfo;
+            if (contextInfo?.stanzaId) { quoteId = contextInfo.stanzaId; break; }
+        }
+    }
+
+    return {
+        sessionId: dbSessionId,
+        remoteJid: normalizeJid(normalizedRemoteJid),
+        senderJid: senderJid ? normalizeJid(senderJid) : null,
+        fromMe,
+        keyId,
+        pushName: msg.pushName || null,
+        type: messageType,
+        content: text,
+        mediaUrl: null,
+        status: fromMe ? "SENT" : "PENDING",
+        timestamp,
+        quoteId
+    };
+}
+
 async function processAndSaveMessage(
     msg: WAMessage,
     dbSessionId: string,
@@ -417,91 +632,7 @@ async function processAndSaveMessage(
         logger.warn("Store", `[DEBUG] Message ${keyId} has fromMe=${fromMe}. Key:`, msg.key);
     }
 
-    const messageContent = normalizeMessageContent(msg.message);
-    let text = "";
-    let messageType = "TEXT";
-
-    // Check for interactive message (native flow / viewOnce wrapper)
-    const rawMsg = msg.message as any;
-    const interactiveMsg = messageContent?.interactiveMessage || 
-        rawMsg?.viewOnceMessage?.message?.interactiveMessage || 
-        rawMsg?.viewOnceMessageV2?.message?.interactiveMessage;
-
-    // Extract content based on message type
-    if (interactiveMsg) {
-        messageType = "TEXT";
-        const title = interactiveMsg.header?.title ? `*${interactiveMsg.header.title}*\n` : "";
-        const body = interactiveMsg.body?.text || "";
-        const footer = interactiveMsg.footer?.text ? `\n_${interactiveMsg.footer.text}_` : "";
-
-        let buttonList = "";
-        const rawBtns = interactiveMsg.nativeFlowMessage?.buttons || [];
-        if (Array.isArray(rawBtns) && rawBtns.length > 0) {
-            const btnTitles = rawBtns.map((b: any) => {
-                try {
-                    const parsed = typeof b.buttonParamsJson === "string" ? JSON.parse(b.buttonParamsJson) : b.buttonParamsJson;
-                    return `[🔘 ${parsed?.display_text || parsed?.title || b.name}]`;
-                } catch {
-                    return `[🔘 ${b.name}]`;
-                }
-            });
-            buttonList = `\n\n${btnTitles.join("  ")}`;
-        }
-
-        text = `${title}${body}${footer}${buttonList}`.trim() || "[Interactive Message]";
-    } else if (messageContent?.interactiveResponseMessage) {
-        messageType = "TEXT";
-        const rm = messageContent.interactiveResponseMessage;
-        const nativeParams = rm.nativeFlowResponseMessage?.paramsJson;
-        let selectedId = "";
-        try {
-            if (nativeParams) {
-                const parsed = JSON.parse(nativeParams);
-                selectedId = parsed.id || parsed.item_id || "";
-            }
-        } catch {}
-        const bodyText = rm.body?.text || "";
-        const choice = bodyText || selectedId;
-        text = choice ? `🔘 [Interactive Response] ${choice}` : "🔘 [Interactive Response]";
-    } else if (messageContent?.buttonsResponseMessage) {
-        messageType = "TEXT";
-        const bm = messageContent.buttonsResponseMessage;
-        const choice = bm.selectedDisplayText || bm.selectedButtonId || "";
-        text = choice ? `🔘 [Button Response] ${choice}` : "🔘 [Button Response]";
-    } else if (messageContent?.listResponseMessage) {
-        messageType = "TEXT";
-        const lm = messageContent.listResponseMessage;
-        const choice = lm.title || lm.singleSelectReply?.selectedRowId || "";
-        text = choice ? `📋 [List Response] ${choice}` : "📋 [List Response]";
-    } else if (messageContent?.templateButtonReplyMessage) {
-        messageType = "TEXT";
-        const tm = messageContent.templateButtonReplyMessage;
-        const choice = tm.selectedDisplayText || tm.selectedId || "";
-        text = choice ? `🔘 [Button Reply] ${choice}` : "🔘 [Button Reply]";
-    } else if (messageContent?.conversation) {
-        text = messageContent.conversation;
-    } else if (messageContent?.extendedTextMessage?.text) {
-        text = messageContent.extendedTextMessage.text;
-    } else if (messageContent?.imageMessage) {
-        messageType = "IMAGE";
-        text = messageContent.imageMessage.caption || "";
-    } else if (messageContent?.videoMessage) {
-        messageType = "VIDEO";
-        text = messageContent.videoMessage.caption || "";
-    } else if (messageContent?.audioMessage) {
-        messageType = "AUDIO";
-    } else if (messageContent?.documentMessage) {
-        messageType = "DOCUMENT";
-        text = messageContent.documentMessage.fileName || "";
-    } else if (messageContent?.stickerMessage) {
-        messageType = "STICKER";
-    } else if (messageContent?.locationMessage) {
-        messageType = "LOCATION";
-        text = `${messageContent.locationMessage.degreesLatitude},${messageContent.locationMessage.degreesLongitude}`;
-    } else if (messageContent?.contactMessage) {
-        messageType = "CONTACT";
-        text = messageContent.contactMessage.displayName || "";
-    }
+    const { text, messageType } = extractMessageContent(msg);
 
     // Determine effective participant for groups
     // Determine effective participant for groups with standard logic

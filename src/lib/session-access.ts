@@ -94,6 +94,26 @@ export async function isSessionOwner(userId: string, userRole: string, sessionId
 }
 
 /**
+ * Shared include for session lists.
+ *
+ * NOTE: relation `_count` is intentionally NOT included here. Prisma turns each
+ * `_count` into a correlated `COUNT(*)` subquery, so counting `messages` for a
+ * list of sessions scans the (very large) Message table once per session. On a
+ * database with ~1.2M messages this made every dashboard load burn >1s of pure
+ * MariaDB CPU. The dashboard/session UIs do not need these counts.
+ */
+const sessionListInclude = {
+    user: {
+        select: {
+            name: true,
+            email: true
+        }
+    },
+    botConfig: true,
+    webhooks: true
+};
+
+/**
  * Get sessions that user can access
  * - SUPERADMIN sees all
  * - Others see only their own + shared
@@ -102,25 +122,7 @@ export async function getAccessibleSessions(userId: string, userRole: string) {
     if (isAdmin(userRole)) {
         return prisma.session.findMany({
             orderBy: { createdAt: 'desc' },
-            include: {
-                user: {
-                    select: {
-                        name: true,
-                        email: true
-                    }
-                },
-                botConfig: true,
-                webhooks: true,
-                _count: {
-                    select: {
-                        contacts: true,
-                        messages: true,
-                        groups: true,
-                        autoReplies: true,
-                        scheduledMessages: true
-                    }
-                }
-            }
+            include: sessionListInclude
         });
     }
 
@@ -129,25 +131,7 @@ export async function getAccessibleSessions(userId: string, userRole: string) {
         prisma.session.findMany({
             where: { userId },
             orderBy: { createdAt: 'desc' },
-            include: {
-                user: {
-                    select: {
-                        name: true,
-                        email: true
-                    }
-                },
-                botConfig: true,
-                webhooks: true,
-                _count: {
-                    select: {
-                        contacts: true,
-                        messages: true,
-                        groups: true,
-                        autoReplies: true,
-                        scheduledMessages: true
-                    }
-                }
-            }
+            include: sessionListInclude
         }),
         prisma.sessionAccess.findMany({
             where: { userId },
@@ -166,25 +150,7 @@ export async function getAccessibleSessions(userId: string, userRole: string) {
     const sharedSessions = await prisma.session.findMany({
         where: { id: { in: missingIds } },
         orderBy: { createdAt: 'desc' },
-        include: {
-            user: {
-                select: {
-                    name: true,
-                    email: true
-                }
-            },
-            botConfig: true,
-            webhooks: true,
-            _count: {
-                select: {
-                    contacts: true,
-                    messages: true,
-                    groups: true,
-                    autoReplies: true,
-                    scheduledMessages: true
-                }
-            }
-        }
+        include: sessionListInclude
     });
 
     const sanitizedShared = sharedSessions.map(session => ({

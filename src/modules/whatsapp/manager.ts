@@ -27,16 +27,20 @@ export class WhatsAppManager {
 
     async loadSessions() {
         if (!this.io) throw new Error("Socket.IO not initialized in WhatsAppManager");
+        // Only resume sessions that are expected to be online. Sessions that the
+        // user explicitly stopped (STOPPED), logged out, or that previously
+        // failed authentication must not auto-start — otherwise every restart
+        // spawns reconnect loops against WhatsApp and floods the database.
         const sessions = await prisma.session.findMany({
             where: {
-                status: { not: "LOGGED_OUT" }
+                status: { in: ["CONNECTED", "DISCONNECTED", "SCAN_QR"] }
             },
             select: { sessionId: true, userId: true, status: true }
         });
 
         let started = 0;
         for (const session of sessions) {
-            // Only auto-init sessions that were CONNECTED before (have auth creds)
+            // Only auto-init sessions that have stored credentials
             const authCount = await prisma.authState.count({
                 where: { sessionId: session.sessionId }
             });
@@ -130,9 +134,9 @@ export class WhatsAppManager {
     }
 
     async startSession(sessionId: string) {
-        // If already running, do nothing
+        // If already running (connected or waiting for QR), do nothing
         const existingInstance = this.sessions.get(sessionId);
-        if (existingInstance && existingInstance.status === "CONNECTED") {
+        if (existingInstance && (existingInstance.status === "CONNECTED" || existingInstance.status === "SCAN_QR")) {
             return;
         }
 
@@ -146,11 +150,22 @@ export class WhatsAppManager {
             instance.onRemovedFromManager = () => this.removeInstance(sessionId);
             this.sessions.set(sessionId, instance);
         } else {
-            // Reset stopped flag for retry
-            instance.isStopped = false;
+            // Reset stopped/reconnect flags for retry
+            instance.resetReconnectState();
         }
 
         await instance.init();
+
+        // If stored credentials cannot be decrypted, the only way forward is a
+        // fresh pairing. Whether the key can be restored is up to the operator:
+        // init() already tried the configured keys, so at this point the stored
+        // state is unusable. Clear it and show a new QR instead of looping.
+        if (instance.status === "AUTH_ERROR") {
+            logger.warn("Manager", `Clearing undecryptable auth state for ${sessionId}; a new pairing is required.`);
+            await prisma.authState.deleteMany({ where: { sessionId } });
+            instance.resetReconnectState();
+            await instance.init();
+        }
     }
 
     async restartSession(sessionId: string) {
