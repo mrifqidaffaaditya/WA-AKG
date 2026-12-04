@@ -66,6 +66,11 @@ export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server |
                 const savedMessage = await processAndSaveMessage(msg, dbSessionId, sessionId, type === 'notify', sock, config, io);
                 if (savedMessage) {
                     processedMessages.push(savedMessage);
+                    const serializedOne = {
+                        ...savedMessage,
+                        timestamp: savedMessage.timestamp instanceof Date ? savedMessage.timestamp.toISOString() : savedMessage.timestamp
+                    };
+                    io?.to(sessionId).emit('message.update', [serializedOne]);
                 }
 
                 // Execute Bot Commands (Only for Notify / New Messages)
@@ -78,15 +83,9 @@ export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server |
             }
         }
 
-        // Emit to socket room for real-time frontend updates
+        // Realtime emit already happened per message above; log summary for debugging.
         if (processedMessages.length > 0) {
-            // Serialize for frontend: convert Date to ISO string
-            const serialized = processedMessages.map((m: any) => ({
-                ...m,
-                timestamp: m.timestamp instanceof Date ? m.timestamp.toISOString() : m.timestamp
-            }));
-            logger.debug("Socket", `Emitting message.update for ${serialized.length} messages in session ${sessionId}`);
-            io?.to(sessionId).emit('message.update', serialized);
+            logger.debug("Socket", `Emitted message.update for ${processedMessages.length} messages in session ${sessionId}`);
         }
     });
 

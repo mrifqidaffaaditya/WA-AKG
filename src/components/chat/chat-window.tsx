@@ -269,10 +269,13 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
         }
     }, [jid, loading]);
 
-    // Socket real-time
+    // Socket real-time + sync missed messages on reconnect/focus
     useEffect(() => {
         if (!socket) return;
-        const onConnect = () => joinSession(sessionId);
+        const onConnect = () => {
+            joinSession(sessionId);
+            fetchMessages();
+        };
         if (socket.connected) joinSession(sessionId);
         socket.on("connect", onConnect);
         const normalizedJid = jid.endsWith("@c.us") ? jid.replace("@c.us", "@s.whatsapp.net") : jid;
@@ -285,9 +288,22 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                 return unique.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
             });
         };
+        const onVisibility = () => {
+            if (document.visibilityState === "visible") {
+                joinSession(sessionId);
+                fetchMessages();
+            }
+        };
         socket.on("message.update", handler);
-        return () => { socket.off("connect", onConnect); socket.off("message.update", handler); };
-    }, [sessionId, jid, socket, joinSession]);
+        document.addEventListener("visibilitychange", onVisibility);
+        window.addEventListener("focus", onVisibility);
+        return () => {
+            socket.off("connect", onConnect);
+            socket.off("message.update", handler);
+            document.removeEventListener("visibilitychange", onVisibility);
+            window.removeEventListener("focus", onVisibility);
+        };
+    }, [sessionId, jid, socket, joinSession, fetchMessages]);
 
     useEffect(() => { if (autoScroll) scrollToBottom(false); }, [messages, autoScroll, scrollToBottom]);
 
