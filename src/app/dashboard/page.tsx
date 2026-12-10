@@ -41,10 +41,10 @@ export default async function DashboardPage() {
     // Fetch auto-reply count for accessible sessions
     let autoReplyCount = 0;
     try {
-        const sessionIds = sessions.map(s => s.sessionId);
-        if (sessionIds.length > 0) {
+        const sessionCuids = sessions.map(s => s.id);
+        if (sessionCuids.length > 0) {
             autoReplyCount = await prisma.autoReply.count({
-                where: { sessionId: { in: sessionIds } }
+                where: { sessionId: { in: sessionCuids } }
             });
         }
     } catch {
