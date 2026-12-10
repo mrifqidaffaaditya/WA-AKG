@@ -309,6 +309,7 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
     const chatsRef = useRef<ChatContact[]>(chats);
     chatsRef.current = chats;
     const fetchingRef = useRef(false);
+    const pendingReloadRef = useRef(false);
     // Incremented on every list reset so responses from a previous filter/search are discarded
     const requestIdRef = useRef(0);
 
@@ -325,7 +326,10 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
     };
 
     const fetchChats = useCallback(async (cursor?: string, append = false) => {
-        if (fetchingRef.current) return;
+        if (fetchingRef.current) {
+            if (!cursor && !append) pendingReloadRef.current = true;
+            return;
+        }
         fetchingRef.current = true;
         const requestId = requestIdRef.current;
         try {
@@ -356,6 +360,10 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
             if (requestId === requestIdRef.current) {
                 setLoading(false);
                 fetchingRef.current = false;
+                if (pendingReloadRef.current) {
+                    pendingReloadRef.current = false;
+                    fetchChats();
+                }
             }
         }
     }, [sessionId, searchQuery, filter]);
@@ -371,7 +379,10 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
 
     useEffect(() => {
         if (!socket) return;
-        const onConnect = () => joinSession(sessionId);
+        const onConnect = () => {
+            joinSession(sessionId);
+            fetchChats();
+        };
         if (socket.connected) joinSession(sessionId);
         socket.on("connect", onConnect);
         const handler = async (incoming: any[]) => {
@@ -396,8 +407,24 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
             });
             if (needsReload) fetchChats();
         };
+        const historyHandler = () => fetchChats();
+        const onVisibility = () => {
+            if (document.visibilityState === "visible") {
+                joinSession(sessionId);
+                fetchChats();
+            }
+        };
         socket.on("message.update", handler);
-        return () => { socket.off("connect", onConnect); socket.off("message.update", handler); };
+        socket.on("history.synced", historyHandler);
+        document.addEventListener("visibilitychange", onVisibility);
+        window.addEventListener("focus", onVisibility);
+        return () => {
+            socket.off("connect", onConnect);
+            socket.off("message.update", handler);
+            socket.off("history.synced", historyHandler);
+            document.removeEventListener("visibilitychange", onVisibility);
+            window.removeEventListener("focus", onVisibility);
+        };
     }, [sessionId, socket, joinSession, fetchChats, filter]);
 
     // Fetch label assignments for all chats

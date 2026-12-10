@@ -64,6 +64,7 @@ export class WhatsAppInstance {
     isStopped: boolean = false;
     private isInitializing: boolean = false;
     private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    private healthCheckTimer: ReturnType<typeof setInterval> | null = null;
     private reconnectCount: number = 0;
     private qrRetryCount: number = 0;
     private dbSessionId: string | null = null;
@@ -85,6 +86,37 @@ export class WhatsAppInstance {
         }
     }
 
+    private clearHealthCheckTimer() {
+        if (this.healthCheckTimer) {
+            clearInterval(this.healthCheckTimer);
+            this.healthCheckTimer = null;
+        }
+    }
+
+    /** Check if the underlying Baileys WebSocket is actually open. */
+    isSocketAlive(): boolean {
+        if (!this.socket) return false;
+        const ws = (this.socket as any).ws;
+        if (!ws) return true;
+        if (ws.isClosed === true) return false;
+        if (typeof ws.isOpen === "boolean") return ws.isOpen;
+        return true;
+    }
+
+    private startHealthCheck() {
+        this.clearHealthCheckTimer();
+        this.healthCheckTimer = setInterval(() => {
+            if (this.isStopped || this.isInitializing || this.status !== "CONNECTED") return;
+            if (!this.isSocketAlive()) {
+                logger.warn("Instance", `Zombie socket detected for ${this.sessionId} (status=CONNECTED but WS closed). Reconnecting...`);
+                this.clearHealthCheckTimer();
+                this.status = "DISCONNECTED";
+                this.io?.to(this.sessionId).emit("connection.update", { status: "DISCONNECTED", qr: null });
+                this.scheduleReconnect(1000);
+            }
+        }, 60_000);
+    }
+
     private scheduleReconnect(delayMs: number) {
         this.clearReconnectTimer();
         this.reconnectTimer = setTimeout(() => {
@@ -97,6 +129,7 @@ export class WhatsAppInstance {
 
     async init() {
         this.clearReconnectTimer();
+        this.clearHealthCheckTimer();
         if (this.isStopped || this.isInitializing) {
             return;
         }
@@ -251,6 +284,7 @@ export class WhatsAppInstance {
             }
 
             if (connection === "close") {
+                this.clearHealthCheckTimer();
                 const code = (lastDisconnect?.error as any)?.output?.statusCode;
                 const reason = (lastDisconnect?.error as Error)?.message || "unknown";
                 const isLoggedOut = code === DisconnectReason.loggedOut;
@@ -415,6 +449,7 @@ export class WhatsAppInstance {
 
                 this.io?.to(this.sessionId).emit("connection.update", { status: "CONNECTED", qr: null });
 
+                this.startHealthCheck();
                 bindAutoReply(this.socket as WASocket, this.sessionId);
                 bindPpGuard(this.socket as WASocket, this.sessionId);
 
@@ -481,6 +516,7 @@ export class WhatsAppInstance {
     async shutdown() {
         this.isStopped = true;
         this.clearReconnectTimer();
+        this.clearHealthCheckTimer();
         this.socket?.end(undefined);
         this.socket = null;
         this.reconnectCount = 0;

@@ -281,12 +281,23 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
         const normalizedJid = jid.endsWith("@c.us") ? jid.replace("@c.us", "@s.whatsapp.net") : jid;
         const handler = (newMessages: Message[]) => {
             setMessages(prev => {
-                const relevant = newMessages.filter(m => m.remoteJid === normalizedJid || prev.some(p => p.remoteJid === m.remoteJid));
+                const relevant = newMessages.filter(m =>
+                    m.remoteJid === normalizedJid ||
+                    m.remoteJid === jid ||
+                    prev.some(p => p.remoteJid === m.remoteJid)
+                );
                 if (relevant.length === 0) return prev;
                 const combined = [...prev, ...relevant];
                 const unique = Array.from(new Map(combined.map(m => [m.keyId, m])).values());
                 return unique.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
             });
+        };
+        const statusHandler = ({ keyId, status }: { keyId?: string; status?: string }) => {
+            if (!keyId || !status) return;
+            setMessages(prev => prev.map(m => m.keyId === keyId ? { ...m, status } : m));
+        };
+        const historyHandler = () => {
+            fetchMessages();
         };
         const onVisibility = () => {
             if (document.visibilityState === "visible") {
@@ -295,11 +306,15 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
             }
         };
         socket.on("message.update", handler);
+        socket.on("message.status", statusHandler);
+        socket.on("history.synced", historyHandler);
         document.addEventListener("visibilitychange", onVisibility);
         window.addEventListener("focus", onVisibility);
         return () => {
             socket.off("connect", onConnect);
             socket.off("message.update", handler);
+            socket.off("message.status", statusHandler);
+            socket.off("history.synced", historyHandler);
             document.removeEventListener("visibilitychange", onVisibility);
             window.removeEventListener("focus", onVisibility);
         };

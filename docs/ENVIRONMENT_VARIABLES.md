@@ -56,8 +56,6 @@ Interactive OpenAPI / Swagger documentation page settings.
 | Variable | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `NEXT_PUBLIC_SWAGGER_ENABLED` | boolean | `true` | Toggle public access to the interactive API documentation at `/docs`. |
-| `NEXT_PUBLIC_SWAGGER_USERNAME` | string | `admin` | Basic auth username required to view the `/docs` page. |
-| `NEXT_PUBLIC_SWAGGER_PASSWORD` | string | `admin123` | Basic auth password. **Wajib diubah di server production!** |
 
 ---
 
@@ -82,6 +80,8 @@ Optional third-party integrations and experimental feature toggles.
 | `ENABLE_NOTIFICATIONS` | boolean | `true` | Set to `false` to silence UI-based system alerts. |
 | `ENABLE_AUTO_UPDATE_CHECK` | boolean | `true` | Periodically query releases repository to check for updates. |
 | `ENABLE_EXPERIMENTAL_FEATURES` | boolean | `false` | Toggle experimental features. |
+| `ENABLE_TELEMETRY` | boolean | `true` | Set to `false` to disable the 30-second backend heartbeat ping (e.g. for air-gapped deployments). |
+| `DISABLE_TELEMETRY` | boolean | `false` | Alternative opt-out flag; set to `true` to disable the backend heartbeat ping. |
 
 ---
 

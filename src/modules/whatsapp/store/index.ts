@@ -141,6 +141,9 @@ export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server |
                 }
             }
             logger.success("Store", `Finished syncing ${inserted}/${rows.length} historical messages (${messages.length} received)`);
+            if (inserted > 0) {
+                io?.to(sessionId).emit('history.synced', { inserted, total: rows.length });
+            }
         }
 
 
@@ -197,7 +200,11 @@ export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server |
 
     // Handle Message Status Updates
     sock.ev.on('messages.update', async (updates) => {
-        if (!dbSessionId) return;
+        if (!dbSessionId) {
+            const session = await prisma.session.findUnique({ where: { sessionId }, select: { id: true } });
+            if (!session) return;
+            dbSessionId = session.id;
+        }
 
         for (const update of updates) {
             try {
@@ -217,6 +224,12 @@ export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server |
                 await prisma.message.updateMany({
                     where: { sessionId: dbSessionId, keyId },
                     data: { status: status as any }
+                });
+
+                io?.to(sessionId).emit("message.status", {
+                    keyId,
+                    remoteJid: update.key?.remoteJid,
+                    status
                 });
 
                 // Dispatch webhook for message status update
@@ -528,6 +541,17 @@ async function processAndSaveMessage(
                     data: { content: newText } // Note: we don't update timestamp of original
                 });
 
+                // Re-fetch & re-emit so frontend updates
+                const updated = await prisma.message.findFirst({
+                    where: { sessionId: dbSessionId, keyId: targetKeyId }
+                });
+                if (updated) {
+                    io?.to(sessionId).emit("message.update", [{
+                        ...updated,
+                        timestamp: updated.timestamp instanceof Date ? updated.timestamp.toISOString() : updated.timestamp
+                    }]);
+                }
+
                 // Trigger Webhook
                 if (triggerWebhook) {
                     dispatchWebhook(sessionId, "message.edited", {
@@ -580,6 +604,15 @@ async function processAndSaveMessage(
                     where: { sessionId: dbSessionId, keyId: targetKeyId },
                     data: { content: "[This message was deleted]", status: "FAILED" }
                 });
+                const updated = await prisma.message.findFirst({
+                    where: { sessionId: dbSessionId, keyId: targetKeyId }
+                });
+                if (updated) {
+                    io?.to(sessionId).emit("message.update", [{
+                        ...updated,
+                        timestamp: updated.timestamp instanceof Date ? updated.timestamp.toISOString() : updated.timestamp
+                    }]);
+                }
             }
 
             // Trigger Webhook
@@ -655,14 +688,6 @@ async function processAndSaveMessage(
     }
 
 
-    // Download Media First (to save URL to DB)
-    let fileUrl: string | null = null;
-    try {
-        fileUrl = await downloadAndSaveMedia(msg, sessionId);
-    } catch (e) {
-        logger.error("Store", "Error downloading media in store", e);
-    }
-
     // Extract contextInfo (quoted message ID)
     let quoteId: string | null = null;
     if (msg.message) {
@@ -690,12 +715,41 @@ async function processAndSaveMessage(
                 pushName,
                 type: messageType as any,
                 content: text,
-                mediaUrl: fileUrl, // Save Media URL
+                mediaUrl: null, // Populated asynchronously below so realtime emit isn't blocked
                 status: fromMe ? "SENT" : "PENDING",
                 timestamp,
                 quoteId
             }
         });
+
+        // Download media & dispatch webhook in the background so slow media
+        // downloads never delay realtime Socket.IO delivery to the UI.
+        (async () => {
+            let fileUrl: string | null = null;
+            try {
+                fileUrl = await downloadAndSaveMedia(msg, sessionId);
+                if (fileUrl) {
+                    const updated = await prisma.message.update({
+                        where: { id: newMessage.id },
+                        data: { mediaUrl: fileUrl }
+                    });
+                    io?.to(sessionId).emit("message.update", [{
+                        ...updated,
+                        timestamp: updated.timestamp instanceof Date ? updated.timestamp.toISOString() : updated.timestamp
+                    }]);
+                }
+            } catch (e) {
+                logger.error("Store", "Error downloading media in store", e);
+            }
+
+            if (triggerWebhook) {
+                if (fromMe) {
+                    onMessageSent(sessionId, msg, fileUrl).catch(e => logger.error("Webhook", "Error in onMessageSent", e));
+                } else {
+                    onMessageReceived(sessionId, msg, fileUrl).catch(e => logger.error("Webhook", "Error in onMessageReceived", e));
+                }
+            }
+        })();
         
         // Ensure contact exists (Upsert Contact)
         const finalRemoteJid = normalizeJid(normalizedRemoteJid);
@@ -740,15 +794,6 @@ async function processAndSaveMessage(
                     logger.info("Store", `Sending welcome message to ${finalRemoteJid}`);
                     await sock.sendMessage(finalRemoteJid, { text: config.welcomeMessage });
                 }
-            }
-        }
-
-        // Trigger webhook for new messages only (not history sync)
-        if (triggerWebhook) {
-            if (fromMe) {
-                onMessageSent(sessionId, msg, fileUrl).catch(e => logger.error("Webhook", "Error in onMessageSent", e));
-            } else {
-                onMessageReceived(sessionId, msg, fileUrl).catch(e => logger.error("Webhook", "Error in onMessageReceived", e));
             }
         }
 

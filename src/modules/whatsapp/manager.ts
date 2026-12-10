@@ -134,9 +134,13 @@ export class WhatsAppManager {
     }
 
     async startSession(sessionId: string) {
-        // If already running (connected or waiting for QR), do nothing
+        // If already running (connected and alive, or waiting for QR), do nothing
         const existingInstance = this.sessions.get(sessionId);
-        if (existingInstance && (existingInstance.status === "CONNECTED" || existingInstance.status === "SCAN_QR")) {
+        if (
+            existingInstance &&
+            (existingInstance.status === "SCAN_QR" ||
+                (existingInstance.status === "CONNECTED" && existingInstance.isSocketAlive()))
+        ) {
             return;
         }
 
