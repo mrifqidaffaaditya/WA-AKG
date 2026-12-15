@@ -1,3 +1,29 @@
+## [v1.8.0-beta.1] - 2026-12-15
+
+WA-AKG v1.8.0-beta.1 is a beta release that introduces **WhatsApp sound stickers** (stickers with sound) and a dashboard-wide UI/UX refresh focused on mobile usability, especially in the live chat panel.
+
+### Added
+- **Sound Stickers (Audio Stickers)**: create and send WhatsApp stickers with audio attached.
+  - New module `src/modules/whatsapp/sound-sticker/`: `webp.ts` (WebP RIFF chunk + WhatsApp EXIF `0x5741` metadata with `sound-sha256`), `codec.ts` (runtime `Message.encode/decode` hook for protobuf field `134` `audioStickerMessage` → `FutureProofMessage.message` → `stickerMessage` + `AudioMessage`, keeping `node_modules` untouched), `media.ts` (ffmpeg + sharp pipeline: 512×512 WebP, animated for video, Ogg/Opus 48 kHz mono, ≤950 KB per part, default 10 s), `sender.ts`, and `index.ts`.
+  - New endpoint `POST /api/messages/[sessionId]/[jid]/audio-sticker` (multipart visual + optional audio; accepts using the video's own audio track) with session access checks and sent-webhook triggers.
+  - Incoming sound stickers are unwrapped in `src/lib/webhook.ts` and `src/modules/whatsapp/store/index.ts`; the audio is downloaded and stored alongside the sticker (`<session>-<messageId>-audio.ogg`) with content metadata `{ soundSticker: true, audioUrl }`.
+  - Chat list and chat window render a `🔊 Sound sticker` preview with a play/pause audio control; sticker JSON metadata is never shown as message text.
+  - Sticker dashboard gains a **Plain / Sound** mode toggle, visual + audio upload, "use the video's own audio" option, and preview.
+  - Translations added for `en`, `id`, and `pt-BR`.
+
+### Changed
+- **Dashboard UI/UX & Mobile Layout**:
+  - Live chat is now full-bleed and viewport-stable (`100dvh`, `min-h-0`, negative-margin shell) so no double gaps remain between panels on mobile or desktop.
+  - Chat panels are responsive (`w-full` on mobile, `md:w-80 lg:w-[340px]` sidebar), list/header/composer spacing tightened.
+  - Card component padding, dashboard page paddings, navbar, and mobile navigation updated for smaller screens (larger touch targets, `w-[86vw]` slide-over sheet).
+  - Hardcoded `slate-`/`gray-`/`bg-white` colors replaced with theme tokens so dark mode stays consistent.
+  - New global utilities: `.styled-scrollbar`, `.no-scrollbar`, `.pb-safe`, `.pt-safe`, reduced-motion handling, and `overflow-x: clip` guard.
+
+### Fixed
+- Sound sticker codec round-trip with audio payloads larger than 127 bytes (wire framing verified by the new functional test in `lab/test-sound-sticker.ts`).
+
+---
+
 ## [v1.7.1-hotfix.1] - 2026-12-01
 
 Hotfix for WhatsApp sessions that stopped connecting after WhatsApp Web raised the minimum accepted client version. Affected instances were closed during the Noise handshake with `405 Connection Failure` (occasionally `428`), retried three times, and auto-stopped before any QR code was emitted.
