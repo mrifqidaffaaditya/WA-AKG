@@ -7,6 +7,7 @@ import pino from "pino";
 import { resolveToPhoneJidBySessionId as resolveToPhoneJid, isLidJid } from "./jid-utils";
 import { logger } from "./logger";
 import { waManager } from "@/modules/whatsapp/manager";
+import { unwrapSoundStickerOnly, extractSoundStickerInfo } from "@/modules/whatsapp/sound-sticker";
 
 // Event types that can trigger webhooks
 export type WebhookEventType =
@@ -382,7 +383,11 @@ export async function testWebhook(webhookId: string, url: string, secret?: strin
  */
 export async function downloadAndSaveMedia(message: WAMessage, sessionId: string): Promise<string | null> {
     try {
-        const messageContent = normalizeMessageContent(message.message);
+        // Sound stickers arrive wrapped in Message.audioStickerMessage (field 134); Baileys rc14
+        // does not unwrap it, so use the inner sticker message for detection + download.
+        const soundInner = unwrapSoundStickerOnly(message.message);
+        const effectiveMessage: WAMessage = soundInner ? ({ ...message, message: soundInner } as WAMessage) : message;
+        const messageContent = normalizeMessageContent(effectiveMessage.message);
         if (!messageContent) {
             logger.debug("Media", "No content normalized");
             return null;
@@ -428,7 +433,7 @@ export async function downloadAndSaveMedia(message: WAMessage, sessionId: string
             // Regular encrypted media — use Baileys downloadMediaMessage
             try {
                 buffer = await downloadMediaMessage(
-                    message,
+                    effectiveMessage,
                     "buffer",
                     {}
                 ) as Buffer;
@@ -494,6 +499,36 @@ export async function downloadAndSaveMedia(message: WAMessage, sessionId: string
 
     } catch (e) {
         logger.error("Media", "Failed to download media:", e);
+        return null;
+    }
+}
+
+/**
+ * Downloads the Ogg/Opus clip attached to an inbound WhatsApp sound sticker
+ * (`audioStickerMessage` -> stickerMessage.audioMessage) and stores it next to
+ * the sticker WebP. Returns the public /api/media/... URL of the audio file.
+ */
+export async function downloadSoundStickerAudio(message: WAMessage, sessionId: string): Promise<string | null> {
+    try {
+        const info = extractSoundStickerInfo(message);
+        if (!info?.hasAudio || !info.audioMessage) return null;
+
+        const fake = { key: message.key, message: { audioMessage: info.audioMessage } } as WAMessage;
+        const buffer = await downloadMediaMessage(fake, "buffer", {}) as Buffer;
+        if (!buffer || buffer.length === 0) return null;
+
+        const safeSessionId = sessionId.replace(/[^a-zA-Z0-9_-]/g, "");
+        const safeMessageId = (message.key.id || "msg").replace(/[^a-zA-Z0-9_-]/g, "");
+        const filename = `${safeSessionId}-${safeMessageId}-audio.ogg`;
+        const mediaDir = path.resolve(process.cwd(), "data", "media");
+        const filePath = path.resolve(mediaDir, filename);
+        if (!filePath.startsWith(mediaDir + path.sep)) return null;
+
+        await mkdir(mediaDir, { recursive: true });
+        await writeFile(filePath, buffer);
+        return `/api/media/${filename}`;
+    } catch (e) {
+        logger.error("Media", "Failed to download sound sticker audio:", e);
         return null;
     }
 }
@@ -728,7 +763,7 @@ export function onConnectionUpdate(sessionId: string, status: string, qr?: strin
  * Extract content and type from Baileys message
  */
 function extractMessageContent(msg: any): { type: string, content: string, caption?: string } {
-    const messageContent = normalizeMessageContent(msg.message);
+    const messageContent = unwrapSoundStickerOnly(msg.message) || normalizeMessageContent(msg.message);
     let text = "";
     let caption = undefined;
     let messageType = "TEXT";
@@ -794,7 +829,7 @@ function extractMessageContent(msg: any): { type: string, content: string, capti
  * Extract Quoted Message recursively (Async to Lookup DB)
  */
 async function extractQuotedMessageAsync(msg: any, sessionId: string): Promise<any> {
-    const messageContent = normalizeMessageContent(msg.message);
+    const messageContent = unwrapSoundStickerOnly(msg.message) || normalizeMessageContent(msg.message);
     if (!messageContent) return null;
 
     // Check for contextInfo in common message types

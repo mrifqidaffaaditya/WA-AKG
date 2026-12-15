@@ -31,7 +31,7 @@ export default async function DashboardLayout({
                     role={session?.user?.role as string}
                     registrationEnabled={registrationEnabled}
                 />
-                <div className="flex h-screen bg-background relative overflow-hidden" suppressHydrationWarning={true}>
+                <div className="flex h-dvh bg-background relative overflow-hidden" suppressHydrationWarning={true}>
                     {/* Subtle ambient background */}
                     <div className="absolute inset-0 overflow-hidden pointer-events-none z-0" suppressHydrationWarning={true}>
                         <div className="absolute -top-[20%] -left-[10%] w-[35rem] h-[35rem] bg-primary/[0.03] rounded-full blur-[100px]" />
@@ -49,7 +49,7 @@ export default async function DashboardLayout({
                     {/* Main Content */}
                     <div className="flex-1 flex flex-col overflow-hidden min-w-0 relative z-10" suppressHydrationWarning={true}>
                         <Navbar appName={appName} />
-                        <main className="flex-1 overflow-auto p-3 sm:p-4 lg:p-6 styled-scrollbar">
+                        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-6 styled-scrollbar">
                             {children}
                         </main>
                     </div>

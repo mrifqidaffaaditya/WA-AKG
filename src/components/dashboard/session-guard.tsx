@@ -23,14 +23,14 @@ export function SessionGuard({ children }: { children: ReactNode }) {
                 </div>
                 <div className="space-y-2 max-w-md">
                     <h2 className="text-2xl font-bold tracking-tight">{t("noActiveTitle")}</h2>
-                    <p className="text-gray-500">
+                    <p className="text-muted-foreground">
                         {t("noActiveDescription")}
                     </p>
                 </div>
 
                 {sessions.length === 0 && (
                     <div className="flex flex-col gap-2">
-                        <p className="text-sm text-gray-500">{t("noSessionsYet")}</p>
+                        <p className="text-sm text-muted-foreground">{t("noSessionsYet")}</p>
                         <Link href="/dashboard/sessions">
                             <Button variant="outline">{t("createSession")}</Button>
                         </Link>

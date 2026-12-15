@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import type { WASocket, WAMessage, Contact } from "@whiskeysockets/baileys";
 import { normalizeMessageContent } from "@whiskeysockets/baileys";
-import { onMessageReceived, onMessageSent, dispatchWebhook, downloadAndSaveMedia } from "@/lib/webhook";
+import { onMessageReceived, onMessageSent, dispatchWebhook, downloadAndSaveMedia, downloadSoundStickerAudio } from "@/lib/webhook";
+import { unwrapSoundStickerOnly, extractSoundStickerInfo } from "../sound-sticker";
 import { handleBotCommand, setSessionStartTime } from "../bot/command-handler";
 import { resolveToPhoneJid, isLidJid, normalizeJid } from "@/lib/jid-utils";
 
@@ -315,7 +316,7 @@ export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server |
  * Shared by the live path and the bulk history path.
  */
 function extractMessageContent(msg: WAMessage): { text: string; messageType: string } {
-    const messageContent = normalizeMessageContent(msg.message);
+    const messageContent = unwrapSoundStickerOnly(msg.message) || normalizeMessageContent(msg.message);
     let text = "";
     let messageType = "TEXT";
 
@@ -728,10 +729,28 @@ async function processAndSaveMessage(
             let fileUrl: string | null = null;
             try {
                 fileUrl = await downloadAndSaveMedia(msg, sessionId);
+
+                // Sound sticker: also grab the attached Ogg/Opus clip and store its URL
+                // inside content as JSON so the chat UI can play it next to the sticker.
+                let soundAudioUrl: string | null = null;
+                const soundInfo = extractSoundStickerInfo(msg);
+                if (soundInfo?.hasAudio) {
+                    soundAudioUrl = await downloadSoundStickerAudio(msg, sessionId);
+                }
+
                 if (fileUrl) {
                     const updated = await prisma.message.update({
                         where: { id: newMessage.id },
-                        data: { mediaUrl: fileUrl }
+                        data: {
+                            mediaUrl: fileUrl,
+                            ...(soundAudioUrl ? {
+                                content: JSON.stringify({
+                                    soundSticker: true,
+                                    audioUrl: soundAudioUrl,
+                                    seconds: soundInfo?.audioSeconds ?? null,
+                                })
+                            } : {})
+                        }
                     });
                     io?.to(sessionId).emit("message.update", [{
                         ...updated,

@@ -14,7 +14,7 @@ export function SessionSelector() {
     return (
         <div className="flex items-center gap-1 sm:gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground hidden lg:inline">{t("label")}</span>
-            <div className="w-[140px] sm:w-[200px]">
+            <div className="w-[116px] min-[400px]:w-[140px] sm:w-[200px]">
                 <Select value={sessionId} onValueChange={setSessionId} disabled={loading || sessions.length === 0}>
                     <SelectTrigger className="h-9 border border-border/60 bg-background/50 hover:bg-muted/30 transition-colors rounded-xl shadow-sm focus:ring-1 focus:ring-primary/20">
                         <SelectValue placeholder={loading ? t("loading") : t("placeholder")}>
@@ -56,7 +56,7 @@ export function SessionSelector() {
                     </SelectContent>
                 </Select>
             </div>
-            <Button variant="ghost" size="icon" className="h-9 w-9 hover:bg-muted/50 rounded-xl" onClick={refreshSessions} title={t("refresh")} disabled={loading}>
+            <Button variant="ghost" size="icon" aria-label={t("refresh")} className="h-9 w-9 hover:bg-muted/50 rounded-xl" onClick={refreshSessions} title={t("refresh")} disabled={loading}>
                 <RefreshCw className={`h-4 w-4 text-muted-foreground hover:text-foreground ${loading ? 'animate-spin' : ''}`} />
             </Button>
         </div>

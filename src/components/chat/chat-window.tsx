@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Send, Paperclip, ArrowLeft, FileText, Image as ImageIcon, Music, Video, Download, ArrowDown, CornerUpLeft, Copy, Trash2, Info, X, Sparkles, RefreshCw } from "lucide-react";
+import { Send, Paperclip, ArrowLeft, FileText, Image as ImageIcon, Music, Video, Download, ArrowDown, CornerUpLeft, Copy, Trash2, Info, X, Sparkles, RefreshCw, Volume2, VolumeX } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
     AlertDialog,
@@ -95,6 +95,44 @@ function LazyVideo({ src }: { src: string }) {
             {visible ? <video src={src} controls className="max-w-full max-h-60 rounded-xl" preload="none" />
                 : <div className="h-32 bg-muted/30 rounded-xl animate-pulse flex items-center justify-center"><Video className="h-6 w-6 text-muted-foreground/50" /></div>}
         </div>
+    );
+}
+
+function parseSoundStickerContent(content: string | null | undefined): { audioUrl?: string } | null {
+    if (!content || content[0] !== "{") return null;
+    try {
+        const parsed = JSON.parse(content);
+        if (parsed?.soundSticker && typeof parsed.audioUrl === "string" && parsed.audioUrl.startsWith("/")) return parsed;
+    } catch { /* not a sound sticker payload */ }
+    return null;
+}
+
+function SoundStickerAudio({ src }: { src: string }) {
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+    const [playing, setPlaying] = useState(false);
+    useEffect(() => () => { audioRef.current?.pause(); audioRef.current = null; }, []);
+    const toggle = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!audioRef.current) {
+            const a = new Audio(src);
+            a.onended = () => setPlaying(false);
+            a.onpause = () => setPlaying(false);
+            audioRef.current = a;
+        }
+        const a = audioRef.current;
+        if (playing) {
+            a.pause();
+            setPlaying(false);
+        } else {
+            a.currentTime = 0;
+            a.play().then(() => setPlaying(true)).catch(() => toast.error("Audio unavailable"));
+        }
+    };
+    return (
+        <button type="button" onClick={toggle} title="Play sound" aria-label={playing ? "Stop sticker audio" : "Play sticker audio"}
+            className="absolute -bottom-1 -right-1 h-7 w-7 rounded-full bg-background/90 border border-border/60 shadow-sm flex items-center justify-center text-primary hover:bg-background transition-colors">
+            {playing ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+        </button>
     );
 }
 
@@ -546,10 +584,10 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
             )}
 
             {/* Header */}
-            <div className="shrink-0 px-3 py-2.5 border-b bg-background/80 backdrop-blur-sm flex items-center gap-3 z-10">
+            <div className="shrink-0 h-14 px-2.5 sm:px-3 border-b border-border/40 bg-background/85 backdrop-blur-sm flex items-center gap-2.5 sm:gap-3 z-10">
                 {onBack && (
-                    <Button variant="ghost" size="icon" className="h-8 w-8 md:hidden shrink-0 text-muted-foreground hover:text-foreground" onClick={onBack}>
-                        <ArrowLeft className="h-4 w-4" />
+                    <Button variant="ghost" size="icon" aria-label={tCommon("back")} className="h-9 w-9 md:hidden shrink-0 -ml-1 text-muted-foreground hover:text-foreground" onClick={onBack}>
+                        <ArrowLeft className="h-4.5 w-4.5" />
                     </Button>
                 )}
                 <Avatar className="h-9 w-9 shrink-0">
@@ -564,10 +602,10 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
             </div>
 
             {/* Messages */}
-            <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 sm:px-4 py-3 min-h-0 styled-scrollbar" onScroll={handleScroll}
+            <div ref={scrollRef} className="flex-1 overflow-y-auto px-2.5 sm:px-4 py-2.5 sm:py-3 min-h-0 styled-scrollbar" onScroll={handleScroll}
                 style={{ backgroundImage: `radial-gradient(circle at 1px 1px, hsl(var(--muted-foreground) / 0.04) 1px, transparent 0)`, backgroundSize: '24px 24px' }}
             >
-                <div className="flex flex-col gap-3 max-w-3xl mx-auto">
+                <div className="flex flex-col gap-2 sm:gap-3 max-w-3xl mx-auto">
                     {loading && messages.length === 0 && (
                         <div className="flex-1 flex items-center justify-center py-32">
                             <div className="h-6 w-6 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
@@ -586,7 +624,7 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                         return (
                             <div key={msg.keyId} id={`msg-${msg.keyId}`}>
                                 {showDate && (
-                                    <div className="flex justify-center my-3">
+                                    <div className="flex justify-center my-2">
                                         <span className="text-[10px] font-medium text-muted-foreground bg-background/80 backdrop-blur-sm px-3 py-1 rounded-full shadow-sm border border-border/30">
                                             {getDateLabel(msg.timestamp)}
                                         </span>
@@ -596,13 +634,13 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                                     {/* Reply button: my msg on left */}
                                     {msg.fromMe && (
                                         <button onClick={() => { setReplyingTo(msg); scrollToBottom(true); }}
-                                            className="self-center p-1.5 text-muted-foreground/40 hover:text-amber-500 hover:bg-amber-500/10 rounded-lg transition-all opacity-0 group-hover:opacity-100 cursor-pointer shrink-0 order-first"
+                                            className="hidden sm:flex self-center p-1.5 text-muted-foreground/40 hover:text-amber-500 hover:bg-amber-500/10 rounded-lg transition-all opacity-0 group-hover:opacity-100 cursor-pointer shrink-0 order-first"
                                             title="Reply">
                                             <CornerUpLeft className="h-3.5 w-3.5" />
                                         </button>
                                     )}
                                     <div className={cn(
-                                        "flex flex-col max-w-[85%] sm:max-w-[70%] rounded-2xl px-3 py-2 shadow-sm overflow-hidden cursor-context-menu",
+                                        "flex flex-col max-w-[86%] sm:max-w-[70%] rounded-2xl px-2.5 py-1.5 sm:px-3 sm:py-2 shadow-sm overflow-hidden cursor-context-menu",
                                         msg.fromMe ? "bg-primary text-primary-foreground rounded-br-sm" : "bg-background border border-border/40 rounded-bl-sm"
                                     )} onContextMenu={(e) => handleContextMenu(e, msg)}>
                                         {!msg.fromMe && jid.endsWith("@g.us") && msg.pushName && (
@@ -662,13 +700,18 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                                             </div>
                                         )}
                                         {/* STICKER */}
-                                        {msg.type === 'STICKER' && msg.mediaUrl && (
-                                            <div className="relative group/media mb-1">
-                                                <img src={msg.mediaUrl} alt="Sticker" className="max-h-32 object-contain rounded-lg" loading="lazy" />
-                                                <Button size="icon" variant="secondary" className="absolute -top-1 -right-1 h-6 w-6 rounded-full opacity-0 group-hover/media:opacity-100 transition-opacity bg-background/80 backdrop-blur-sm"
-                                                    onClick={() => handleDownload(msg.mediaUrl!, `STICKER-${msg.keyId}.webp`)}><Download className="h-3 w-3" /></Button>
-                                            </div>
-                                        )}
+                                        {msg.type === 'STICKER' && msg.mediaUrl && (() => {
+                                            const sound = parseSoundStickerContent(msg.content);
+                                            return (
+                                                <div className="relative group/media mb-1">
+                                                    <img src={msg.mediaUrl} alt="Sticker" className="max-h-32 sm:max-h-40 object-contain rounded-lg" loading="lazy" />
+                                                    {sound?.audioUrl && <SoundStickerAudio src={sound.audioUrl} />}
+                                                    <Button size="icon" variant="secondary" className="absolute -top-1 -right-1 h-6 w-6 rounded-full opacity-100 md:opacity-0 md:group-hover/media:opacity-100 transition-opacity bg-background/80 backdrop-blur-sm"
+                                                        aria-label="Download sticker"
+                                                        onClick={() => handleDownload(msg.mediaUrl!, `STICKER-${msg.keyId}.webp`)}><Download className="h-3 w-3" /></Button>
+                                                </div>
+                                            );
+                                        })()}
                                         {/* DOCUMENT */}
                                         {msg.type !== 'TEXT' && msg.type !== 'IMAGE' && msg.type !== 'STICKER' && msg.type !== 'VIDEO' && msg.type !== 'AUDIO' && (
                                             <div className={cn("flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg mb-1", msg.fromMe ? "bg-white/15" : "bg-muted/50")}>
@@ -690,18 +733,20 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                                                 </span>
                                             </div>
                                         )}
-                                        {/* Text */}
-                                        <div className="flex items-end gap-2">
-                                            <span className="flex-1 text-sm break-all whitespace-pre-wrap">{formatMessageContent(msg.content)}</span>
-                                            <span className={cn("text-[9px] shrink-0 leading-none", msg.fromMe ? "text-primary-foreground/60" : "text-muted-foreground")}>
-                                                {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                            </span>
-                                        </div>
+                                        {/* Text (sound sticker metadata is JSON, never shown as text) */}
+                                        {!parseSoundStickerContent(msg.content) && (
+                                            <div className="flex items-end gap-2">
+                                                <span className="flex-1 text-sm break-all whitespace-pre-wrap">{formatMessageContent(msg.content)}</span>
+                                                <span className={cn("text-[9px] shrink-0 leading-none", msg.fromMe ? "text-primary-foreground/60" : "text-muted-foreground")}>
+                                                    {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                </span>
+                                            </div>
+                                        )}
                                     </div>
                                     {/* Reply button: other msg on right */}
                                     {!msg.fromMe && (
                                         <button onClick={() => { setReplyingTo(msg); scrollToBottom(true); }}
-                                            className="self-center p-1.5 text-muted-foreground/40 hover:text-amber-500 hover:bg-amber-500/10 rounded-lg transition-all opacity-0 group-hover:opacity-100 cursor-pointer shrink-0"
+                                            className="hidden sm:flex self-center p-1.5 text-muted-foreground/40 hover:text-amber-500 hover:bg-amber-500/10 rounded-lg transition-all opacity-0 group-hover:opacity-100 cursor-pointer shrink-0"
                                             title={t("reply")}>
                                             <CornerUpLeft className="h-3.5 w-3.5" />
                                         </button>
@@ -717,18 +762,18 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
             {/* New message badge */}
             {newMsgBadge && (
                 <button onClick={() => { scrollToBottom(true); setNewMsgBadge(false); }}
-                    className="absolute bottom-[90px] right-6 z-20 flex items-center gap-2 rounded-full bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground shadow-lg hover:bg-primary/90 transition-all animate-bounce">
+                    className="absolute bottom-24 right-3 sm:bottom-[90px] sm:right-6 z-20 flex items-center gap-2 rounded-full bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground shadow-lg hover:bg-primary/90 transition-all animate-bounce">
                     <ArrowDown className="h-4 w-4" /> {t("newMessagesBadge")}
                 </button>
             )}
 
             {/* Input */}
-            <div className="shrink-0 px-3 py-2.5 bg-background/80 backdrop-blur-sm border-t">
-                <div className="flex items-center gap-2 max-w-3xl mx-auto">
+            <div className="shrink-0 px-2 sm:px-3 pt-2 pb-safe bg-background/85 backdrop-blur-sm border-t border-border/40">
+                <div className="flex items-center gap-1.5 sm:gap-2 max-w-3xl mx-auto">
                     <input type="file" ref={fileInputRef} className="hidden" onChange={handleFileUpload} />
                     <Popover>
                         <PopoverTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full shrink-0 text-muted-foreground hover:text-foreground"><Paperclip className="h-4.5 w-4.5" /></Button>
+                            <Button variant="ghost" size="icon" aria-label="Attach" className="h-9 w-9 rounded-full shrink-0 text-muted-foreground hover:text-foreground"><Paperclip className="h-4.5 w-4.5" /></Button>
                         </PopoverTrigger>
                         <PopoverContent className="w-48 p-1.5" side="top" align="start">
                             <div className="flex flex-col gap-0.5">
@@ -747,7 +792,8 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                     <Button
                         variant="ghost"
                         size="icon"
-                        className="h-9 w-9 rounded-full shrink-0 text-amber-500/80 hover:text-amber-500 hover:bg-amber-500/10"
+                        aria-label={t("interactiveTitle")}
+                        className="hidden sm:inline-flex h-9 w-9 rounded-full shrink-0 text-amber-500/80 hover:text-amber-500 hover:bg-amber-500/10"
                         title={t("interactiveTitle")}
                         onClick={() => setInteractiveDialogOpen(true)}
                     >
@@ -768,11 +814,11 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                         <div className="flex items-end gap-2 p-1 rounded-2xl border border-border/30 bg-background">
                             <textarea ref={inputRef} value={input} onChange={(e) => { setInput(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 120) + "px"; }}
                                 onKeyDown={handleKeyDown} placeholder={t("typePlaceholder")} rows={1} style={{ minHeight: "36px", maxHeight: "120px" }}
-                                className="flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none leading-normal" />
+                                className="flex-1 resize-none bg-transparent px-2 py-1.5 text-base sm:text-sm text-foreground placeholder-muted-foreground focus:outline-none leading-normal" />
                         </div>
                     </div>
 
-                    <Button onClick={handleSend} disabled={!input.trim()} size="icon" className="h-9 w-9 rounded-full shrink-0"><Send className="h-4 w-4" /></Button>
+                    <Button onClick={handleSend} disabled={!input.trim()} size="icon" aria-label={tCommon("send")} className="h-9 w-9 sm:h-10 sm:w-10 rounded-full shrink-0"><Send className="h-4 w-4" /></Button>
                 </div>
             </div>
 

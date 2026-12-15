@@ -986,7 +986,22 @@
     "clickToUpload": "Click to upload",
     "orDragDrop": "or drag and drop",
     "imageFile": "Image File",
-    "qualityInputLabel": "Quality (1-100)"
+    "qualityInputLabel": "Quality (1-100)",
+    "modeLabel": "Sticker type",
+    "modePlain": "Plain sticker",
+    "modeSound": "Sound sticker",
+    "selectVisual": "Image or Video",
+    "visualFormats": "PNG, JPG, WEBP, GIF, MP4, MOV, or WEBM (max. 20MB)",
+    "audioLabel": "Sticker audio",
+    "useVideoAudio": "Use the video's own audio",
+    "audioHint": "Choose audio file (MP3, OGG, WAV, M4A)",
+    "audioHelp": "Audio is transcoded to Ogg/Opus (mono, max 10s, ≤ 950 KB). WhatsApp plays it only when the recipient taps the speaker icon.",
+    "audioRequired": "Add an audio file or enable the video's audio",
+    "sendSoundSticker": "Create & Send Sound Sticker",
+    "previewSoundDesc": "Preview of your visual with the sound badge.",
+    "audioAttached": "Audio: {name}",
+    "videoAudioAttached": "Using the audio from the video",
+    "audioMissing": "No audio selected yet"
   },
   "media": {
     "title": "Media Manager",

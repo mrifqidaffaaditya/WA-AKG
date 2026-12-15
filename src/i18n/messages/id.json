@@ -986,7 +986,22 @@
     "clickToUpload": "Klik untuk mengunggah",
     "orDragDrop": "atau seret dan lepas",
     "imageFile": "File Gambar",
-    "qualityInputLabel": "Kualitas (1-100)"
+    "qualityInputLabel": "Kualitas (1-100)",
+    "modeLabel": "Jenis stiker",
+    "modePlain": "Stiker biasa",
+    "modeSound": "Stiker audio",
+    "selectVisual": "Gambar atau Video",
+    "visualFormats": "PNG, JPG, WEBP, GIF, MP4, MOV, atau WEBM (maks. 20MB)",
+    "audioLabel": "Audio stiker",
+    "useVideoAudio": "Gunakan audio dari video",
+    "audioHint": "Pilih file audio (MP3, OGG, WAV, M4A)",
+    "audioHelp": "Audio diubah ke Ogg/Opus (mono, maks 10 detik, ≤ 950 KB). WhatsApp memutarnya hanya saat penerima mengetuk ikon speaker.",
+    "audioRequired": "Tambahkan file audio atau aktifkan audio video",
+    "sendSoundSticker": "Buat & Kirim Stiker Audio",
+    "previewSoundDesc": "Pratinjau visual dengan penanda suara.",
+    "audioAttached": "Audio: {name}",
+    "videoAudioAttached": "Memakai audio dari video",
+    "audioMissing": "Belum ada audio dipilih"
   },
   "media": {
     "title": "Pengelola Media",

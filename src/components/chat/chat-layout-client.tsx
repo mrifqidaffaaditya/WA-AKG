@@ -77,9 +77,9 @@ export function ChatLayoutClient({ sessionId, initialJid }: ChatLayoutClientProp
 
     return (
         // Outer: flex row, full height, overflow hidden — containment chain root
-        <div className="flex h-full bg-background rounded-xl border border-border/40 shadow-sm overflow-hidden min-h-0">
+        <div className="flex h-full w-full min-h-0 overflow-hidden bg-background md:rounded-xl md:border md:border-border/40 md:shadow-sm">
             {/* Chat List Panel */}
-            <div className={`w-full md:w-80 lg:w-[340px] border-r border-border/30 overflow-hidden shrink-0 flex flex-col
+            <div className={`w-full min-h-0 shrink-0 flex-col overflow-hidden md:flex md:w-80 lg:w-[340px] md:border-r md:border-border/40
                 ${selectedChat ? "hidden md:flex" : "flex"}`}
             >
                 {/* Inner flex-col: header fixed + virtuoso fills rest */}
@@ -91,7 +91,7 @@ export function ChatLayoutClient({ sessionId, initialJid }: ChatLayoutClientProp
             </div>
 
             {/* Chat Window Panel */}
-            <div className={`flex-1 overflow-hidden flex flex-col min-w-0
+            <div className={`flex-1 min-w-0 min-h-0 flex-col overflow-hidden
                 ${!selectedChat ? "hidden md:flex" : "flex"}`}
             >
                 {selectedChat ? (

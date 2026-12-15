@@ -18,6 +18,10 @@ import { bindPpGuard } from "./store/ppguard";
 import { antispam } from "./antispam";
 import { logger } from "@/lib/logger";
 import { isInteractiveContent, handleInteractiveMessageDispatch } from "./interactive";
+import { installSoundStickerCodec } from "./sound-sticker";
+
+// Teach Baileys 7.0.0-rc14's protobuf about sound stickers (field 134 + StickerMessage.audioMessage).
+installSoundStickerCodec();
 
 const MAX_RECONNECT_ATTEMPTS = 5;
 /** How many unexpected disconnects within the window before we stop a flapping session. */

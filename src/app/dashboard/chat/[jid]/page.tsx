@@ -79,7 +79,7 @@ export default async function ChatWithJidPage({
     }
 
     return (
-        <div className="h-[calc(100vh-6.5rem)] sm:h-[calc(100vh-6rem)]">
+        <div className="-m-3 sm:-m-4 lg:-m-6 h-[calc(100dvh-4rem)] min-h-0 overflow-hidden">
             <ChatLayoutClient
                 key={`${validSessionId}-${resolvedJid}`}
                 sessionId={validSessionId}

@@ -986,7 +986,22 @@
     "clickToUpload": "Clique para enviar",
     "orDragDrop": "ou arraste e solte",
     "imageFile": "Arquivo de Imagem",
-    "qualityInputLabel": "Qualidade (1-100)"
+    "qualityInputLabel": "Qualidade (1-100)",
+    "modeLabel": "Tipo de figurinha",
+    "modePlain": "Figurinha comum",
+    "modeSound": "Figurinha com som",
+    "selectVisual": "Imagem ou Vídeo",
+    "visualFormats": "PNG, JPG, WEBP, GIF, MP4, MOV ou WEBM (máx. 20MB)",
+    "audioLabel": "Áudio da figurinha",
+    "useVideoAudio": "Usar o áudio do vídeo",
+    "audioHint": "Escolher arquivo de áudio (MP3, OGG, WAV, M4A)",
+    "audioHelp": "O áudio é convertido para Ogg/Opus (mono, máx 10s, ≤ 950 KB). O WhatsApp só reproduz quando o destinatário toca no ícone de alto-falante.",
+    "audioRequired": "Adicione um arquivo de áudio ou ative o áudio do vídeo",
+    "sendSoundSticker": "Criar e Enviar Figurinha com Som",
+    "previewSoundDesc": "Pré-visualização com o selo de som.",
+    "audioAttached": "Áudio: {name}",
+    "videoAudioAttached": "Usando o áudio do vídeo",
+    "audioMissing": "Nenhum áudio selecionado"
   },
   "media": {
     "title": "Gerenciador de Mídia",
