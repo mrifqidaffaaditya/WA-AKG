@@ -1,6 +1,6 @@
-## [v1.8.0-beta.1] - 2026-12-15
+## [v1.7.2-beta.1] - 2026-12-15
 
-WA-AKG v1.8.0-beta.1 is a beta release that introduces **WhatsApp sound stickers** (stickers with sound) and a dashboard-wide UI/UX refresh focused on mobile usability, especially in the live chat panel.
+WA-AKG v1.7.2-beta.1 is a beta release that introduces **WhatsApp sound stickers** (stickers with sound) and a dashboard-wide UI/UX refresh focused on mobile usability, especially in the live chat panel.
 
 ### Added
 - **Sound Stickers (Audio Stickers)**: create and send WhatsApp stickers with audio attached.
