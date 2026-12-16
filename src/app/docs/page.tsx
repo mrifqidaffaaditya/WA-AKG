@@ -1,7 +1,5 @@
 import fs from 'fs';
 import path from 'path';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import Link from 'next/link';
 import { DocsClient } from './docs-client';
 
@@ -83,32 +81,34 @@ export default async function PublicDocsPage() {
     }
 
     return (
-        <div className="min-h-screen bg-gray-50 flex flex-col">
+        <div className="flex min-h-screen flex-col bg-background">
             {/* Header */}
-            <header className="bg-white border-b sticky top-0 z-30 shadow-sm/50">
-                <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                        <span className="text-xl font-extrabold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-                            WA-AKG
-                        </span>
-                        <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 text-xs font-semibold tracking-wide border border-blue-200">
-                            {version}
-                        </span>
+            <header className="sticky top-0 z-30 border-b border-border bg-background">
+                <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+                    <div className="flex items-center gap-3">
+                        <Link
+                            href="/"
+                            className="flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            <span className="led led-live" aria-hidden="true" />
+                            <span className="text-sm font-semibold">WA-AKG</span>
+                        </Link>
+                        <span className="hidden font-mono tnum text-xs text-muted-foreground sm:inline">{version}</span>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <nav className="flex items-center gap-1" aria-label="Documentation links">
                         <Link
                             href="/swagger"
-                            className="text-sm font-medium text-gray-500 hover:text-blue-600 transition-colors"
+                            className="inline-flex h-11 items-center rounded-md px-3 text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground"
                         >
                             Swagger UI
                         </Link>
                         <Link
                             href="/dashboard"
-                            className="text-sm font-medium px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 transition-all shadow-md hover:shadow-lg"
+                            className="inline-flex h-11 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors duration-150 hover:bg-primary/90"
                         >
                             Dashboard
                         </Link>
-                    </div>
+                    </nav>
                 </div>
             </header>
 

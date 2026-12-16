@@ -16,7 +16,7 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import { Bot, ArrowRight, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { LanguageSwitcher } from '@/components/language-switcher';
@@ -67,91 +67,107 @@ function LoginForm() {
   }
 
   return (
-    <div className="flex items-center justify-center min-h-screen relative overflow-hidden bg-background">
-      <div className="absolute top-4 right-4 z-20">
-        <LanguageSwitcher />
-      </div>
-      {/* Background Orbs */}
-      <div className="absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 w-[40rem] h-[40rem] bg-primary/20 rounded-full blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-0 right-0 translate-x-1/3 translate-y-1/3 w-[30rem] h-[30rem] bg-blue-500/20 rounded-full blur-[100px] pointer-events-none" />
-
-      <div className="relative z-10 w-full max-w-md p-4 animate-in fade-in zoom-in-95 duration-500">
-        <div className="flex flex-col items-center mb-8">
-          <div className="relative flex h-16 w-16 mb-4 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-primary text-white shadow-lg shadow-primary/30">
-            <Bot className="h-8 w-8" />
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">{t('login.title')}</h1>
-          <p className="text-muted-foreground mt-2">{t('login.subtitle', { appName: 'WA-AKG' })}</p>
-        </div>
-
-        <div className="glass-panel rounded-3xl p-8 shadow-2xl shadow-black/5 dark:shadow-black/40">
-          {error && (
-            <div className="mb-6 p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm text-center font-medium animate-in shake duration-300">
-              {error}
-            </div>
-          )}
-
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-foreground/80">{t('email')}</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder={t('emailPlaceholder')}
-                        className="h-12 px-4 rounded-xl bg-background/50 border-white/20 dark:border-white/10 focus-visible:ring-primary/50 transition-all font-medium"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-foreground/80">{t('password')}</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="password"
-                        placeholder="••••••••"
-                        className="h-12 px-4 rounded-xl bg-background/50 border-white/20 dark:border-white/10 focus-visible:ring-primary/50 transition-all font-medium"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full h-12 rounded-xl text-base shadow-lg shadow-primary/20 hover:shadow-primary/30 mt-2"
-                disabled={loading}
-              >
-                {loading ? (
-                  <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> {t('login.submitting')}</>
-                ) : (
-                  <>{t('login.submit')} <ArrowRight className="ml-2 h-5 w-5" /></>
-                )}
-              </Button>
-            </form>
-          </Form>
-        </div>
-
-        <div className="mt-8 text-center text-sm text-muted-foreground">
-          {t('login.noAccount')}{" "}
-          <Link href="/auth/register" className="font-semibold text-primary hover:text-primary/80 transition-colors">
-            {t('login.createAccount')}
+    <div className="flex min-h-screen flex-col bg-background">
+      <header className="border-b border-border">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+          <Link
+            href="/"
+            className="flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="led led-live" aria-hidden="true" />
+            <span className="text-sm font-semibold">WA-AKG</span>
           </Link>
+          <LanguageSwitcher />
         </div>
-      </div>
+      </header>
+
+      <main className="flex flex-1 items-start justify-center px-4 py-10 sm:items-center sm:py-16">
+        <div className="w-full max-w-[400px]">
+          <div className="mb-6">
+            <h1 className="text-xl font-semibold">{t('login.title')}</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {t('login.subtitle', { appName: 'WA-AKG' })}
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-border bg-card p-5 sm:p-6">
+            {error && (
+              <div
+                role="alert"
+                className="mb-5 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+              >
+                <span className="led led-error mt-1.5" aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                <FormField
+                  control={form.control}
+                  name="email"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t('email')}</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="email"
+                          autoComplete="email"
+                          placeholder={t('emailPlaceholder')}
+                          className="h-11 rounded-md px-3 shadow-none"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="password"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t('password')}</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="password"
+                          autoComplete="current-password"
+                          placeholder="••••••••"
+                          className="h-11 rounded-md px-3 shadow-none"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <Button
+                  type="submit"
+                  className="mt-2 h-11 w-full rounded-md shadow-none transition-colors duration-150"
+                  disabled={loading}
+                >
+                  {loading ? (
+                    <><Loader2 className="size-4 animate-spin" aria-hidden="true" /> {t('login.submitting')}</>
+                  ) : (
+                    <>{t('login.submit')}</>
+                  )}
+                </Button>
+              </form>
+            </Form>
+          </div>
+
+          <p className="mt-6 text-sm text-muted-foreground">
+            {t('login.noAccount')}{" "}
+            <Link
+              href="/auth/register"
+              className="font-medium text-primary underline underline-offset-4 transition-colors duration-150 hover:text-primary/80"
+            >
+              {t('login.createAccount')}
+            </Link>
+          </p>
+        </div>
+      </main>
     </div>
   );
 }
@@ -159,8 +175,12 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <Suspense fallback={
-      <div className="flex items-center justify-center min-h-screen bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div
+        role="status"
+        aria-label="Loading"
+        className="flex min-h-screen items-center justify-center bg-background"
+      >
+        <Loader2 className="size-5 animate-spin text-primary" aria-hidden="true" />
       </div>
     }>
       <LoginForm />

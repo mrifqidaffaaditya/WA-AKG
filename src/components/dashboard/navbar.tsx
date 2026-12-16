@@ -6,6 +6,7 @@ import { SessionSelector } from "@/components/dashboard/session-selector";
 import { Button } from "@/components/ui/button";
 import { RealtimeClock } from "@/components/dashboard/realtime-clock";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Bell, Inbox, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -142,7 +143,7 @@ export function Navbar({ appName }: NavbarProps) {
     };
 
     return (
-        <header className="bg-background/60 backdrop-blur-2xl border-b border-border/50 h-16 flex items-center justify-between gap-2 px-3 sm:px-6 sticky top-0 z-30 w-full shadow-sm">
+        <header className="bg-background border-b border-border h-14 flex items-center justify-between gap-2 px-3 sm:px-6 shrink-0 z-30 w-full">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                 <MobileNav appName={appName} />
             </div>
@@ -151,22 +152,23 @@ export function Navbar({ appName }: NavbarProps) {
                 <span className="hidden sm:inline"><RealtimeClock /></span>
                 <SessionSelector />
                 <LanguageSwitcher className="hidden sm:flex" />
-                <div className="h-6 w-px bg-border/50 hidden sm:block" />
+                <ThemeToggle />
+                <div className="h-6 w-px bg-border hidden sm:block" />
 
                 <Popover open={isOpen} onOpenChange={setIsOpen}>
                     <PopoverTrigger asChild>
-                        <Button variant="ghost" size="icon" aria-label={t("title")} className="relative hover:bg-muted/50 rounded-full h-10 w-10 shrink-0">
-                            <Bell className={`h-5 w-5 transition-colors ${unreadCount > 0 ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`} />
+                        <Button variant="ghost" size="icon" aria-label={t("title")} className="relative hover:bg-muted rounded-md h-9 w-9 shrink-0">
+                            <Bell className={`h-4.5 w-4.5 transition-colors ${unreadCount > 0 ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`} />
                             {unreadCount > 0 && (
-                                <span className="absolute top-1.5 right-2.5 h-2.5 w-2.5 bg-red-500 rounded-full animate-pulse border-2 border-background" />
+                                <span className="absolute top-2 right-2 led led-live" aria-hidden="true" />
                             )}
                         </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-[min(20rem,calc(100vw-1.5rem))] p-0 rounded-2xl border border-border/50 shadow-2xl glass-panel" align="end" collisionPadding={8}>
-                        <div className="p-4 border-b border-border/50 flex justify-between items-center bg-background/50">
+                    <PopoverContent className="w-[min(20rem,calc(100vw-1.5rem))] p-0 rounded-xl border border-border shadow-lg bg-popover" align="end" collisionPadding={8}>
+                        <div className="p-3 border-b border-border flex justify-between items-center">
                             <div>
-                                <h4 className="font-semibold leading-none text-foreground">{t("title")}</h4>
-                                <p className="text-xs text-muted-foreground mt-1">
+                                <h4 className="text-sm font-semibold leading-none text-foreground">{t("title")}</h4>
+                                <p className="text-xs text-muted-foreground mt-1 tnum">
                                     {t("unreadSummary", { count: unreadCount })}
                                 </p>
                             </div>
@@ -184,18 +186,18 @@ export function Navbar({ appName }: NavbarProps) {
                         <div className="max-h-[300px] overflow-y-auto">
                             {notifications.length === 0 ? (
                                 <div className="min-h-[150px] flex flex-col items-center justify-center text-center p-4">
-                                    <div className="bg-muted p-3 rounded-full mb-3">
-                                        <Inbox className="h-6 w-6 text-muted-foreground" />
+                                    <div className="mb-2">
+                                        <Inbox className="h-5 w-5 text-muted-foreground" />
                                     </div>
                                     <p className="text-sm font-medium">{t("emptyTitle")}</p>
                                     <p className="text-xs text-muted-foreground max-w-[180px]">{t("emptyDescription")}</p>
                                 </div>
                             ) : (
-                                <div className="divide-y">
+                                <div className="divide-y divide-border">
                                     {notifications.map(n => (
                                         <div
                                             key={n.id}
-                                            className={`p-4 hover:bg-muted/50 transition-colors ${!n.read ? 'bg-primary/5' : ''}`}
+                                            className={`p-3 hover:bg-muted/50 transition-colors ${!n.read ? 'bg-primary/5' : ''}`}
                                         >
                                             <div className="flex justify-between items-start gap-3">
                                                 <div
@@ -208,12 +210,12 @@ export function Navbar({ appName }: NavbarProps) {
                                                     <p className="text-xs text-muted-foreground whitespace-normal break-words">
                                                         {n.message}
                                                     </p>
-                                                    <p className="text-[10px] text-muted-foreground">
+                                                    <p className="text-[11px] text-muted-foreground tnum">
                                                         {format.relativeTime(new Date(n.createdAt), now)}
                                                     </p>
                                                 </div>
                                                 <div className="flex items-center gap-2">
-                                                    {!n.read && <span className="h-2 w-2 bg-primary rounded-full flex-shrink-0" />}
+                                                    {!n.read && <span className="led led-live" aria-hidden="true" />}
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"

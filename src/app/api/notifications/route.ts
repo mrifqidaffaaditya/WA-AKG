@@ -8,12 +8,89 @@ export async function GET(req: Request) {
     if (!session?.user?.id) return NextResponse.json({ status: false, message: "Unauthorized", error: "Unauthorized" }, { status: 401 });
 
     try {
-        const notifications = await prisma.notification.findMany({
-            where: { userId: session.user.id },
-            orderBy: { createdAt: 'desc' },
-            take: 50 // Limit to last 50
+        const { searchParams } = new URL(req.url);
+        const scope = searchParams.get("scope");
+        const isAdminScope = scope === "admin" || scope === "all";
+
+        if (isAdminScope) {
+            const currentUser = await prisma.user.findUnique({
+                where: { id: session.user.id },
+                select: { role: true }
+            });
+            if (currentUser?.role !== "SUPERADMIN") {
+                return NextResponse.json({ status: false, message: "Forbidden: Only Superadmin can view all notifications", error: "Forbidden" }, { status: 403 });
+            }
+        }
+
+        const search = (searchParams.get("q") ?? searchParams.get("search") ?? "").trim();
+        const typeParam = searchParams.get("type") || "";
+        const readParam = searchParams.get("read") || "";
+        const pageRaw = parseInt(searchParams.get("page") || "1", 10);
+        const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+        const limitRaw = parseInt(searchParams.get("limit") || "50", 10);
+        const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 100) : 50;
+        const sortParam = searchParams.get("sort") || "createdAt";
+        const order = searchParams.get("order") === "asc" ? "asc" : "desc";
+
+        const allowedTypes = ["INFO", "WARNING", "SUCCESS", "SYSTEM"];
+
+        const where: any = isAdminScope ? {} : { userId: session.user.id };
+        if (search) {
+            where.OR = [
+                { title: { contains: search } },
+                { message: { contains: search } }
+            ];
+        }
+        if (typeParam && allowedTypes.includes(typeParam)) {
+            where.type = typeParam;
+        }
+        if (readParam) {
+            if (readParam === "unread" || readParam === "false" || readParam === "0") {
+                where.read = false;
+            } else if (readParam === "read" || readParam === "true" || readParam === "1") {
+                where.read = true;
+            }
+        }
+
+        const orderBy: any = sortParam === "title"
+            ? [{ title: order }, { createdAt: "desc" }]
+            : [{ createdAt: order }, { id: "asc" }];
+
+        const [notifications, total, unread] = await Promise.all([
+            prisma.notification.findMany({
+                where,
+                orderBy,
+                skip: (page - 1) * limit,
+                take: limit,
+                ...(isAdminScope
+                    ? {
+                        include: {
+                            user: {
+                                select: { id: true, name: true, email: true }
+                            }
+                        }
+                    }
+                    : {})
+            }),
+            prisma.notification.count({ where }),
+            isAdminScope
+                ? Promise.resolve(null)
+                : prisma.notification.count({ where: { userId: session.user.id, read: false } })
+        ]);
+
+        return NextResponse.json({
+            status: true,
+            message: isAdminScope ? "All notifications fetched successfully" : "Notifications fetched successfully",
+            data: notifications,
+            meta: {
+                total,
+                page,
+                limit,
+                totalPages: Math.max(1, Math.ceil(total / limit)),
+                hasMore: page * limit < total,
+                ...(isAdminScope ? {} : { unread })
+            }
         });
-        return NextResponse.json({ status: true, message: "Notifications fetched successfully", data: notifications });
     } catch (e) {
         return NextResponse.json({ status: false, message: "Error fetching notifications", error: "Error fetching notifications" }, { status: 500 });
     }

@@ -3,8 +3,14 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { FileText, Code, ExternalLink } from "lucide-react";
+import { FileText, ExternalLink, Copy, Search, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { toast } from "sonner";
+
+const METHOD_OPTIONS = ["All", "GET", "POST", "PUT", "PATCH", "DELETE"];
+const PAGE_SIZE = 25;
 
 export default function ApiDocsPage() {
     const t = useTranslations("apiDocs");
@@ -13,6 +19,8 @@ export default function ApiDocsPage() {
     const router = useRouter();
     const [filter, setFilter] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("All");
+    const [methodFilter, setMethodFilter] = useState("All");
+    const [page, setPage] = useState(1);
 
     useEffect(() => {
         if (status === "unauthenticated") {
@@ -203,209 +211,270 @@ export default function ApiDocsPage() {
 
 
     const categories = ["All", ...Array.from(new Set(apiEndpoints.map(e => e.category)))];
+    const query = filter.trim().toLowerCase();
 
     const filteredEndpoints = apiEndpoints.filter(endpoint => {
-        const matchesFilter = endpoint.path.toLowerCase().includes(filter.toLowerCase()) ||
-            endpoint.description.toLowerCase().includes(filter.toLowerCase());
+        const matchesFilter = !query ||
+            endpoint.path.toLowerCase().includes(query) ||
+            endpoint.description.toLowerCase().includes(query) ||
+            endpoint.category.toLowerCase().includes(query);
         const matchesCategory = selectedCategory === "All" || endpoint.category === selectedCategory;
-        return matchesFilter && matchesCategory;
+        const matchesMethod = methodFilter === "All" || endpoint.method === methodFilter;
+        return matchesFilter && matchesCategory && matchesMethod;
     });
 
-    const getMethodColor = (method: string) => {
-        switch (method) {
-            case "GET": return "bg-green-100 text-green-800 border-green-300";
-            case "POST": return "bg-blue-100 text-blue-800 border-blue-300";
-            case "PUT": return "bg-yellow-100 text-yellow-800 border-yellow-300";
-            case "PATCH": return "bg-orange-100 text-orange-800 border-orange-300";
-            case "DELETE": return "bg-red-100 text-red-800 border-red-300";
-            default: return "bg-gray-100 text-gray-800 border-gray-300";
-        }
+    const totalPages = Math.max(1, Math.ceil(filteredEndpoints.length / PAGE_SIZE));
+    const currentPage = Math.min(page, totalPages);
+    const pagedEndpoints = filteredEndpoints.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+    const from = filteredEndpoints.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+    const to = Math.min(currentPage * PAGE_SIZE, filteredEndpoints.length);
+    const hasFilters = query.length > 0 || selectedCategory !== "All" || methodFilter !== "All";
+
+    const resetFilters = () => {
+        setFilter("");
+        setSelectedCategory("All");
+        setMethodFilter("All");
+        setPage(1);
     };
+
+    const copyPath = (path: string) => {
+        navigator.clipboard.writeText(path);
+        toast.success(t("copiedPath"));
+    };
+
+    const methodChipClass = "inline-flex items-center justify-center h-6 min-w-[46px] px-1.5 rounded-sm border border-border bg-muted font-mono text-xs text-foreground";
 
     if (status === "loading") {
         return (
-            <div className="flex items-center justify-center min-h-screen">
-                <div className="text-gray-600">{tCommon("loading")}</div>
+            <div className="flex items-center justify-center py-24 gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                {tCommon("loading")}
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen bg-gray-50 p-3 sm:p-6">
-            <div className="max-w-7xl mx-auto">
-                {/* Header */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 sm:mb-8">
-                    <div>
-                        <h1 className="text-xl sm:text-3xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
-                            <FileText className="w-6 h-6 sm:w-8 sm:h-8 text-blue-600" />
-                            {t("title")}
-                        </h1>
-                        <p className="text-gray-500 mt-2">
-                            {t("subtitle", { count: apiEndpoints.length })}
-                        </p>
-                    </div>
-                    <a
-                        href="/docs"
-                        target="_blank"
-                        className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
-                    >
-                        <Code className="w-4 h-4" />
+        <div className="space-y-4 max-w-6xl mx-auto">
+            {/* Header */}
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                <div className="min-w-0">
+                    <h1 className="text-xl font-semibold text-foreground">{t("title")}</h1>
+                    <p className="text-sm text-muted-foreground mt-1">
+                        {t("subtitle", { count: apiEndpoints.length })}
+                    </p>
+                </div>
+                <Button asChild variant="outline" className="shadow-none rounded-md h-11 sm:h-9 shrink-0 self-start">
+                    <a href="/swagger" target="_blank" rel="noreferrer">
                         {t("openSwagger")}
-                        <ExternalLink className="w-4 h-4" />
+                        <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                    </a>
+                </Button>
+            </div>
+
+            {/* Stats */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                <div className="border border-border rounded-lg bg-card px-3 py-2.5">
+                    <p className="text-xs text-muted-foreground">{t("statTotal")}</p>
+                    <p className="mt-1 text-base font-semibold font-mono tnum text-foreground">{apiEndpoints.length}</p>
+                </div>
+                <div className="border border-border rounded-lg bg-card px-3 py-2.5">
+                    <p className="text-xs text-muted-foreground">{t("statCategories")}</p>
+                    <p className="mt-1 text-base font-semibold font-mono tnum text-foreground">{categories.length - 1}</p>
+                </div>
+                <div className="border border-border rounded-lg bg-card px-3 py-2.5">
+                    <p className="text-xs text-muted-foreground">{t("statPost")}</p>
+                    <p className="mt-1 text-base font-semibold font-mono tnum text-foreground">{apiEndpoints.filter(e => e.method === "POST").length}</p>
+                </div>
+                <div className="border border-border rounded-lg bg-card px-3 py-2.5">
+                    <p className="text-xs text-muted-foreground">{t("statGet")}</p>
+                    <p className="mt-1 text-base font-semibold font-mono tnum text-foreground">{apiEndpoints.filter(e => e.method === "GET").length}</p>
+                </div>
+            </div>
+
+            {/* Quick links */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                <a
+                    href="/swagger"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-start justify-between gap-2 border border-border rounded-lg bg-card p-3 hover:bg-muted/50 transition-colors duration-150"
+                >
+                    <div className="min-w-0">
+                        <p className="text-sm font-medium text-foreground">{t("swaggerTitle")}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">{t("swaggerSubtitle")}</p>
+                    </div>
+                    <ExternalLink className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                </a>
+                <a
+                    href="/api/docs"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-start justify-between gap-2 border border-border rounded-lg bg-card p-3 hover:bg-muted/50 transition-colors duration-150"
+                >
+                    <div className="min-w-0">
+                        <p className="text-sm font-medium text-foreground">{t("openapiTitle")}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">{t("openapiSubtitle")}</p>
+                    </div>
+                    <ExternalLink className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                </a>
+                <div className="border border-border rounded-lg bg-card p-3">
+                    <p className="text-sm font-medium text-foreground">{t("baseUrl")}</p>
+                    <p className="text-xs font-mono text-muted-foreground mt-0.5 break-all">
+                        {process.env.NEXT_PUBLIC_API_URL || "/api"}
+                    </p>
+                </div>
+            </div>
+
+            {/* Master documentation */}
+            <div className="border border-border rounded-lg bg-card p-3 flex items-start gap-2.5">
+                <FileText className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" aria-hidden="true" />
+                <div className="min-w-0 space-y-1">
+                    <h2 className="text-sm font-medium text-foreground">{t("masterDocTitle")}</h2>
+                    <p className="text-sm text-muted-foreground">{t("masterDocDescription")}</p>
+                    <a
+                        href="/docs/PROJECT_DOCUMENTATION.md"
+                        className="inline-block text-sm text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors duration-150"
+                    >
+                        {t("masterDocLink")}
                     </a>
                 </div>
+            </div>
 
-                {/* Master Documentation Alert */}
-                <div className="bg-blue-50 border-l-4 border-blue-500 p-4 rounded-r shadow-sm mb-6">
-                    <div className="flex items-start">
-                        <div className="flex-shrink-0">
-                            <FileText className="h-5 w-5 text-blue-600" />
-                        </div>
-                        <div className="ml-3">
-                            <h3 className="text-sm font-medium text-blue-800">📘 {t("masterDocTitle")}</h3>
-                            <div className="mt-2 text-sm text-blue-700">
-                                <p>
-                                    {t("masterDocDescription")}{" "}
-                                    <a href="/docs/PROJECT_DOCUMENTATION.md" className="font-bold underline hover:text-blue-900">
-                                        {t("masterDocLink")}
-                                    </a>
-                                </p>
-                            </div>
-                        </div>
-                    </div>
+            {/* Filters */}
+            <div className="space-y-2.5">
+                <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                    <Input
+                        type="text"
+                        value={filter}
+                        onChange={(e) => { setFilter(e.target.value); setPage(1); }}
+                        placeholder={t("searchPlaceholder")}
+                        aria-label={t("searchLabel")}
+                        className="h-11 sm:h-9 pl-9 text-sm"
+                    />
                 </div>
-
-                {/* Quick Links */}
-                <div className="bg-white rounded-lg shadow p-6 mb-6">
-                    <h2 className="text-lg font-semibold mb-4">{t("quickLinks")}</h2>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <a
-                            href="/docs"
-                            target="_blank"
-                            className="flex items-center p-4 border rounded-lg hover:bg-gray-50 transition-colors group"
-                        >
-                            <Code className="w-10 h-10 text-blue-600 mr-4" />
-                            <div className="flex-1">
-                                <h3 className="font-medium text-gray-800 group-hover:text-blue-600">{t("swaggerTitle")}</h3>
-                                <p className="text-sm text-gray-600">{t("swaggerSubtitle")}</p>
-                            </div>
-                            <ExternalLink className="w-5 h-5 text-gray-400" />
-                        </a>
-                        <a
-                            href="/api/docs"
-                            target="_blank"
-                            className="flex items-center p-4 border rounded-lg hover:bg-gray-50 transition-colors group"
-                        >
-                            <FileText className="w-10 h-10 text-green-600 mr-4" />
-                            <div className="flex-1">
-                                <h3 className="font-medium text-gray-800 group-hover:text-green-600">{t("openapiTitle")}</h3>
-                                <p className="text-sm text-gray-600">{t("openapiSubtitle")}</p>
-                            </div>
-                            <ExternalLink className="w-5 h-5 text-gray-400" />
-                        </a>
-                        <div className="flex items-center p-4 border rounded-lg bg-gray-50">
-                            <div className="flex-1">
-                                <h3 className="font-medium text-gray-800">{t("baseUrl")}</h3>
-                                <p className="text-sm text-gray-600 font-mono break-all">{process.env.NEXT_PUBLIC_API_URL || '/api'}</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Filters */}
-                <div className="bg-white rounded-lg shadow p-6 mb-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">{t("searchLabel")}</label>
-                            <input
-                                type="text"
-                                value={filter}
-                                onChange={(e) => setFilter(e.target.value)}
-                                placeholder={t("searchPlaceholder")}
-                                className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">{t("categoryLabel")}</label>
-                            <select
-                                value={selectedCategory}
-                                onChange={(e) => setSelectedCategory(e.target.value)}
-                                className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {METHOD_OPTIONS.map((method) => {
+                        const active = methodFilter === method;
+                        return (
+                            <button
+                                key={method}
+                                type="button"
+                                onClick={() => { setMethodFilter(method); setPage(1); }}
+                                aria-pressed={active}
+                                className={
+                                    "h-11 sm:h-8 px-2.5 text-xs rounded-sm border font-mono transition-colors duration-150 " +
+                                    (active
+                                        ? "bg-secondary text-foreground border-border font-medium"
+                                        : "bg-card text-muted-foreground border-border hover:text-foreground")
+                                }
                             >
-                                {categories.map(cat => (
-                                    <option key={cat} value={cat}>{cat === "All" ? t("categoryAll") : cat}</option>
-                                ))}
-                            </select>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Endpoints List */}
-                <div className="bg-white rounded-lg shadow overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="min-w-full divide-y divide-gray-200">
-                            <thead className="bg-gray-50">
-                                <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t("tableMethod")}</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t("tableEndpoint")}</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t("tableParams")}</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t("tableDescription")}</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{t("tableCategory")}</th>
-                                </tr>
-                            </thead>
-                            <tbody className="bg-white divide-y divide-gray-200">
-                                {filteredEndpoints.map((endpoint, index) => (
-                                    <tr key={index} className="hover:bg-gray-50">
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <span className={`px-3 py-1 text-xs font-semibold rounded-full border ${getMethodColor(endpoint.method)}`}>
-                                                {endpoint.method}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <code className="text-sm text-gray-900 font-mono">{endpoint.path}</code>
-                                        </td>
-                                        <td className="px-6 py-4 text-xs font-mono text-gray-600 max-w-xs break-words">
-                                            {endpoint.params || "-"}
-                                        </td>
-                                        <td className="px-6 py-4 text-sm text-gray-600">{endpoint.description}</td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <span className="px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded">
-                                                {endpoint.category}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    {filteredEndpoints.length === 0 && (
-                        <div className="text-center py-12 text-gray-500">
-                            {t("noEndpoints")}
-                        </div>
-                    )}
-                </div>
-
-                {/* Stats */}
-                <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div className="bg-white rounded-lg shadow p-4">
-                        <div className="text-2xl font-bold text-blue-600">{apiEndpoints.length}</div>
-                        <div className="text-sm text-gray-600">{t("statTotal")}</div>
-                    </div>
-                    <div className="bg-white rounded-lg shadow p-4">
-                        <div className="text-2xl font-bold text-green-600">{categories.length - 1}</div>
-                        <div className="text-sm text-gray-600">{t("statCategories")}</div>
-                    </div>
-                    <div className="bg-white rounded-lg shadow p-4">
-                        <div className="text-2xl font-bold text-yellow-600">{apiEndpoints.filter(e => e.method === "POST").length}</div>
-                        <div className="text-sm text-gray-600">{t("statPost")}</div>
-                    </div>
-                    <div className="bg-white rounded-lg shadow p-4">
-                        <div className="text-2xl font-bold text-purple-600">{apiEndpoints.filter(e => e.method === "GET").length}</div>
-                        <div className="text-sm text-gray-600">{t("statGet")}</div>
+                                {method === "All" ? t("methodAll") : method}
+                            </button>
+                        );
+                    })}
+                    <div className="ml-auto flex items-center gap-2">
+                        <select
+                            aria-label={t("categoryLabel")}
+                            value={selectedCategory}
+                            onChange={(e) => { setSelectedCategory(e.target.value); setPage(1); }}
+                            className="h-11 sm:h-8 rounded-md border border-input bg-card px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            {categories.map(cat => (
+                                <option key={cat} value={cat}>{cat === "All" ? t("categoryAll") : cat}</option>
+                            ))}
+                        </select>
+                        {hasFilters && (
+                            <Button variant="ghost" size="sm" className="h-11 sm:h-8 px-2 text-xs text-muted-foreground" onClick={resetFilters}>
+                                {t("resetFilters")}
+                            </Button>
+                        )}
                     </div>
                 </div>
             </div>
+
+            {/* Endpoints */}
+            <div className="border border-border rounded-lg bg-card overflow-hidden">
+                <div className="hidden sm:grid sm:grid-cols-[64px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.3fr)_96px] gap-x-3 px-3 py-2 border-b border-border text-xs text-muted-foreground">
+                    <span>{t("tableMethod")}</span>
+                    <span>{t("tableEndpoint")}</span>
+                    <span>{t("tableParams")}</span>
+                    <span>{t("tableDescription")}</span>
+                    <span>{t("tableCategory")}</span>
+                </div>
+
+                {pagedEndpoints.length === 0 ? (
+                    <div className="py-12 px-4 text-center space-y-3">
+                        <p className="text-sm text-muted-foreground">{t("noEndpoints")}</p>
+                        {hasFilters && (
+                            <Button variant="outline" size="sm" className="shadow-none rounded-md h-11 sm:h-9" onClick={resetFilters}>
+                                {t("resetFilters")}
+                            </Button>
+                        )}
+                    </div>
+                ) : (
+                    <div className="divide-y divide-border">
+                        {pagedEndpoints.map((endpoint, index) => (
+                            <div
+                                key={`${endpoint.method}-${endpoint.path}-${index}`}
+                                className="grid grid-cols-1 sm:grid-cols-[64px_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.3fr)_96px] gap-x-3 gap-y-1 px-3 py-3"
+                            >
+                                <div>
+                                    <span className={methodChipClass}>{endpoint.method}</span>
+                                </div>
+                                <div className="min-w-0 flex items-start gap-1.5">
+                                    <code className="font-mono text-xs text-foreground break-all flex-1">{endpoint.path}</code>
+                                    <button
+                                        type="button"
+                                        onClick={() => copyPath(endpoint.path)}
+                                        aria-label={`${t("copyPath")}: ${endpoint.path}`}
+                                        className="shrink-0 h-11 w-11 sm:h-7 sm:w-7 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors duration-150"
+                                    >
+                                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                    </button>
+                                </div>
+                                <p className="text-xs font-mono text-muted-foreground break-all">
+                                    {endpoint.params || "-"}
+                                </p>
+                                <p className="text-sm text-muted-foreground break-words">{endpoint.description}</p>
+                                <span className="text-xs text-muted-foreground">{endpoint.category}</span>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+
+            {/* Pagination */}
+            {filteredEndpoints.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+                    <p className="text-xs text-muted-foreground font-mono tnum">
+                        {t("showing", { from, to, total: filteredEndpoints.length })}
+                    </p>
+                    {totalPages > 1 && (
+                        <div className="flex items-center gap-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="shadow-none rounded-md h-11 sm:h-9"
+                                disabled={currentPage <= 1}
+                                onClick={() => setPage(p => Math.max(1, Math.min(p, totalPages) - 1))}
+                            >
+                                {tCommon("previous")}
+                            </Button>
+                            <span className="text-xs font-mono tnum text-muted-foreground">{currentPage}/{totalPages}</span>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="shadow-none rounded-md h-11 sm:h-9"
+                                disabled={currentPage >= totalPages}
+                                onClick={() => setPage(p => Math.min(totalPages, Math.min(p, totalPages) + 1))}
+                            >
+                                {tCommon("next")}
+                            </Button>
+                        </div>
+                    )}
+                </div>
+            )}
         </div>
     );
 }

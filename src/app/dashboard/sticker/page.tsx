@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { RefreshCw, Send, Image as ImageIcon, Music, Volume2, Video, X, FileAudio } from "lucide-react";
 import { toast } from "sonner";
 
@@ -17,6 +16,7 @@ type StickerMode = "plain" | "sound";
 
 export default function StickerPage() {
     const t = useTranslations("sticker");
+    const tCommon = useTranslations("common");
     const { sessionId } = useSession();
     const [mode, setMode] = useState<StickerMode>("sound");
     const [target, setTarget] = useState("");
@@ -135,82 +135,97 @@ export default function StickerPage() {
 
     return (
         <SessionGuard>
-            <div className="space-y-4 sm:space-y-6">
+            <div className="mx-auto max-w-5xl space-y-5">
                 <div className="min-w-0">
-                    <h2 className="text-xl sm:text-3xl font-bold tracking-tight">{t("title")}</h2>
-                    <p className="text-xs sm:text-sm text-muted-foreground mt-1">{t("subtitle")}</p>
+                    <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
+                    <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-                    <Card className="min-w-0">
-                        <CardHeader>
-                            <CardTitle>{t("cardTitle")}</CardTitle>
-                            <CardDescription>{t("cardDescription")}</CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <section className="min-w-0 rounded-lg border border-border bg-card">
+                        <div className="border-b border-border px-3 py-2.5 sm:px-4">
+                            <h2 className="text-sm font-medium">{t("cardTitle")}</h2>
+                            <p className="mt-0.5 text-xs text-muted-foreground">{t("cardDescription")}</p>
+                        </div>
+                        <div className="space-y-4 p-3 sm:p-4">
                             {/* Mode selector */}
-                            <div role="tablist" aria-label={t("modeLabel")} className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-muted/50">
-                                <button type="button" role="tab" aria-selected={mode === "plain"}
+                            <div role="group" aria-label={t("modeLabel")} className="grid grid-cols-2 gap-1 rounded-md border border-border p-1">
+                                <button
+                                    type="button"
+                                    aria-pressed={mode === "plain"}
                                     onClick={() => setMode("plain")}
-                                    className={cn("h-9 rounded-lg text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer",
-                                        mode === "plain" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-                                    <ImageIcon className="h-4 w-4" /> {t("modePlain")}
+                                    className={cn(
+                                        "flex h-10 items-center justify-center gap-1.5 rounded-sm text-xs transition-colors sm:text-sm",
+                                        mode === "plain" ? "bg-secondary font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
+                                    )}
+                                >
+                                    <ImageIcon className="h-4 w-4" aria-hidden="true" />
+                                    {t("modePlain")}
                                 </button>
-                                <button type="button" role="tab" aria-selected={mode === "sound"}
+                                <button
+                                    type="button"
+                                    aria-pressed={mode === "sound"}
                                     onClick={() => setMode("sound")}
-                                    className={cn("h-9 rounded-lg text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer",
-                                        mode === "sound" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-                                    <Volume2 className="h-4 w-4" /> {t("modeSound")}
+                                    className={cn(
+                                        "flex h-10 items-center justify-center gap-1.5 rounded-sm text-xs transition-colors sm:text-sm",
+                                        mode === "sound" ? "bg-secondary font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
+                                    )}
+                                >
+                                    <Volume2 className="h-4 w-4" aria-hidden="true" />
+                                    {t("modeSound")}
                                 </button>
                             </div>
 
                             <div className="space-y-2">
-                                <Label>{mode === "sound" ? t("selectVisual") : t("imageFile")}</Label>
+                                <Label htmlFor="sticker-visual">{mode === "sound" ? t("selectVisual") : t("imageFile")}</Label>
                                 <input
                                     ref={visualInputRef}
                                     id="sticker-visual"
                                     type="file"
-                                    className="hidden"
+                                    className="sr-only"
                                     accept={mode === "sound" ? "image/*,video/*" : "image/*"}
                                     onChange={handleFileChange}
                                 />
                                 <button
                                     type="button"
                                     onClick={() => visualInputRef.current?.click()}
-                                    className="flex flex-col items-center justify-center w-full min-h-[112px] px-4 py-5 border-2 border-dashed border-border/70 rounded-xl bg-muted/30 hover:bg-muted/60 active:bg-muted transition-colors cursor-pointer text-center"
+                                    className="flex min-h-[128px] w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-muted/30 px-4 py-5 text-center transition-colors hover:bg-muted/60"
                                 >
                                     {preview && !isVideo ? (
                                         // eslint-disable-next-line @next/next/no-img-element
-                                        <img src={preview} alt="Selected visual" className="max-h-28 max-w-full object-contain rounded-lg" />
+                                        <img src={preview} alt={t("previewTitle")} className="max-h-28 max-w-full rounded-sm border border-border object-contain" />
                                     ) : preview && isVideo ? (
-                                        <video src={preview} className="max-h-28 max-w-full rounded-lg" muted playsInline />
+                                        <video src={preview} className="max-h-28 max-w-full rounded-sm border border-border" muted playsInline />
                                     ) : (
                                         <>
-                                            <ImageIcon className="w-7 h-7 mb-2 text-muted-foreground" />
+                                            <ImageIcon className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
                                             <p className="text-sm text-muted-foreground">
-                                                <span className="font-semibold text-foreground">{t("clickToUpload")}</span> {t("orDragDrop")}
+                                                <span className="font-medium text-foreground">{t("clickToUpload")}</span> {t("orDragDrop")}
                                             </p>
-                                            <p className="text-[11px] text-muted-foreground/80 mt-1">{mode === "sound" ? t("visualFormats") : t("formatSupport")}</p>
+                                            <p className="text-[11px] text-muted-foreground">{mode === "sound" ? t("visualFormats") : t("formatSupport")}</p>
                                         </>
                                     )}
                                 </button>
                                 {file && (
-                                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground px-1">
-                                        <span className="truncate font-medium flex items-center gap-1.5">
-                                            {isVideo ? <Video className="h-3.5 w-3.5 shrink-0" /> : <ImageIcon className="h-3.5 w-3.5 shrink-0" />}
+                                    <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
+                                        <span className="flex min-w-0 items-center gap-1.5 font-medium">
+                                            {isVideo ? <Video className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <ImageIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                                             <span className="truncate">{file.name}</span>
                                         </span>
-                                        <span className="font-mono text-[11px] shrink-0">{(file.size / 1024 / 1024).toFixed(2)} MB</span>
+                                        <span className="shrink-0 font-mono text-[11px] tnum">{(file.size / 1024 / 1024).toFixed(2)} MB</span>
                                     </div>
                                 )}
                             </div>
 
                             {mode === "sound" && (
-                                <div className="space-y-2 rounded-xl border border-border/60 bg-muted/20 p-3">
-                                    <Label className="flex items-center gap-1.5"><Music className="h-3.5 w-3.5 text-primary" /> {t("audioLabel")}</Label>
+                                <div className="space-y-2 rounded-md border border-border bg-muted/20 p-3">
+                                    <Label htmlFor="sticker-audio" className="flex items-center gap-1.5">
+                                        <Music className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                                        {t("audioLabel")}
+                                    </Label>
 
                                     {isVideo && (
-                                        <label className="flex items-center gap-2 text-xs cursor-pointer select-none py-1">
+                                        <label className="flex cursor-pointer select-none items-center gap-2 py-1 text-xs">
                                             <input type="checkbox" checked={useVideoAudio} onChange={(e) => setUseVideoAudio(e.target.checked)}
                                                 className="h-4 w-4 accent-[var(--primary)]" />
                                             {t("useVideoAudio")}
@@ -220,71 +235,73 @@ export default function StickerPage() {
                                     <input
                                         id="sticker-audio"
                                         type="file"
-                                        className="hidden"
+                                        className="sr-only"
                                         accept="audio/*"
                                         onChange={handleAudioChange}
                                     />
                                     {audioFile ? (
-                                        <div className="rounded-lg bg-background border border-border/60 p-2.5 space-y-2">
+                                        <div className="space-y-2 rounded-sm border border-border bg-background p-2.5">
                                             <div className="flex items-center justify-between gap-2 text-xs">
-                                                <span className="truncate font-medium flex items-center gap-1.5">
-                                                    <FileAudio className="h-3.5 w-3.5 shrink-0 text-primary" />
+                                                <span className="flex min-w-0 items-center gap-1.5 font-medium">
+                                                    <FileAudio className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                                                     <span className="truncate">{audioFile.name}</span>
                                                 </span>
-                                                <Button variant="ghost" size="icon" aria-label="Remove audio" className="h-7 w-7 shrink-0" onClick={clearAudio}>
+                                                <Button variant="ghost" size="icon" aria-label={`${tCommon("delete")} ${t("audioLabel")}`} className="h-9 w-9 shrink-0" onClick={clearAudio}>
                                                     <X className="h-3.5 w-3.5" />
                                                 </Button>
                                             </div>
-                                            {audioPreview && <audio src={audioPreview} controls className="w-full h-9" preload="metadata" />}
+                                            {audioPreview && <audio src={audioPreview} controls className="h-9 w-full" preload="metadata" />}
                                         </div>
                                     ) : (
-                                        <Button type="button" variant="outline" className="w-full justify-center gap-2 h-9 text-xs"
+                                        <Button type="button" variant="outline" className="h-11 w-full justify-center gap-2 text-xs sm:h-10"
                                             onClick={() => document.getElementById("sticker-audio")?.click()}>
-                                            <Music className="h-3.5 w-3.5" /> {t("audioHint")}
+                                            <Music className="h-3.5 w-3.5" aria-hidden="true" />
+                                            {t("audioHint")}
                                         </Button>
                                     )}
-                                    <p className="text-[11px] text-muted-foreground/80 leading-relaxed">{t("audioHelp")}</p>
+                                    <p className="text-[11px] leading-relaxed text-muted-foreground">{t("audioHelp")}</p>
                                 </div>
                             )}
 
                             <div className="space-y-2">
-                                <Label>{t("targetLabel")}</Label>
+                                <Label htmlFor="sticker-target">{t("targetLabel")}</Label>
                                 <Input
+                                    id="sticker-target"
                                     placeholder="628123456789"
                                     inputMode="tel"
                                     value={target}
                                     onChange={e => setTarget(e.target.value)}
+                                    className="h-11 font-mono sm:h-10"
                                 />
                             </div>
 
-                            <div className="pt-1">
-                                <Button variant="ghost" size="sm" onClick={() => setShowAdvanced(!showAdvanced)} className="w-full">
-                                    {showAdvanced ? t("hideAdvanced") : t("showAdvanced")}
-                                </Button>
-                            </div>
+                            <Button variant="ghost" size="sm" className="h-10 w-full text-xs" onClick={() => setShowAdvanced(!showAdvanced)} aria-expanded={showAdvanced}>
+                                {showAdvanced ? t("hideAdvanced") : t("showAdvanced")}
+                            </Button>
 
                             {showAdvanced && (
-                                <div className="space-y-4 border border-border/60 p-3 sm:p-4 rounded-xl bg-muted/30">
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="space-y-4 rounded-md border border-border bg-muted/20 p-3">
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                         <div className="space-y-2">
-                                            <Label>{t("packName")}</Label>
-                                            <Input value={pack} onChange={e => setPack(e.target.value)} />
+                                            <Label htmlFor="sticker-pack">{t("packName")}</Label>
+                                            <Input id="sticker-pack" value={pack} onChange={e => setPack(e.target.value)} className="h-10" />
                                         </div>
                                         <div className="space-y-2">
-                                            <Label>{t("authorName")}</Label>
-                                            <Input value={author} onChange={e => setAuthor(e.target.value)} />
+                                            <Label htmlFor="sticker-author">{t("authorName")}</Label>
+                                            <Input id="sticker-author" value={author} onChange={e => setAuthor(e.target.value)} className="h-10" />
                                         </div>
                                     </div>
                                     {mode === "plain" && (
                                         <div className="grid grid-cols-2 gap-3">
                                             <div className="space-y-2">
-                                                <Label>{t("qualityInputLabel")}</Label>
-                                                <Input type="number" min={1} max={100} value={quality} onChange={e => setQuality(parseInt(e.target.value) || 1)} />
+                                                <Label htmlFor="sticker-quality">{t("qualityInputLabel")}</Label>
+                                                <Input id="sticker-quality" type="number" min={1} max={100} value={quality} onChange={e => setQuality(parseInt(e.target.value) || 1)} className="h-11 font-mono sm:h-10" />
                                             </div>
                                             <div className="space-y-2">
-                                                <Label>{t("cropType")}</Label>
+                                                <Label htmlFor="sticker-crop">{t("cropType")}</Label>
                                                 <select
-                                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                                    id="sticker-crop"
+                                                    className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none transition-colors focus-visible:border-ring"
                                                     value={type}
                                                     onChange={e => setType(e.target.value)}
                                                 >
@@ -298,48 +315,48 @@ export default function StickerPage() {
                                 </div>
                             )}
 
-                            <Button className="w-full h-10" onClick={handleSend} disabled={loading || !sessionId || !file || !isSoundReady}>
-                                {loading ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                            <Button className="h-11 w-full" onClick={handleSend} disabled={loading || !sessionId || !file || !isSoundReady}>
+                                {loading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                                 {loading ? t("sendingSticker") : mode === "sound" ? t("sendSoundSticker") : t("sendSticker")}
                             </Button>
-                        </CardContent>
-                    </Card>
+                        </div>
+                    </section>
 
-                    <Card className="min-w-0">
-                        <CardHeader>
-                            <CardTitle>{t("previewTitle")}</CardTitle>
-                            <CardDescription>{mode === "sound" ? t("previewSoundDesc") : t("previewDesc")}</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="flex flex-col items-center justify-center min-h-[240px] sm:min-h-[300px] gap-4 bg-muted/30 rounded-xl border border-border/50 p-4">
+                    <section className="min-w-0 rounded-lg border border-border bg-card">
+                        <div className="border-b border-border px-3 py-2.5 sm:px-4">
+                            <h2 className="text-sm font-medium">{t("previewTitle")}</h2>
+                            <p className="mt-0.5 text-xs text-muted-foreground">{mode === "sound" ? t("previewSoundDesc") : t("previewDesc")}</p>
+                        </div>
+                        <div className="p-3 sm:p-4">
+                            <div className="flex min-h-[240px] flex-col items-center justify-center gap-4 rounded-md border border-border bg-muted/20 p-4 sm:min-h-[320px]">
                                 {preview ? (
                                     <div className="relative flex items-center justify-center">
                                         {isVideo ? (
-                                            <video src={preview} className="max-w-[220px] max-h-[220px] rounded-xl object-contain shadow-lg" muted loop autoPlay playsInline />
+                                            <video src={preview} className="max-h-[220px] max-w-[220px] rounded-sm border border-border object-contain" muted loop autoPlay playsInline />
                                         ) : (
                                             // eslint-disable-next-line @next/next/no-img-element
-                                            <img src={preview} alt="Preview" className={cn("max-w-[220px] max-h-[220px] object-contain shadow-lg", type === "circle" && mode === "plain" ? "rounded-full" : "rounded-xl")} />
+                                            <img src={preview} alt={t("previewTitle")} className={cn("max-h-[220px] max-w-[220px] border border-border object-contain", type === "circle" && mode === "plain" ? "rounded-full" : "rounded-sm")} />
                                         )}
                                         {mode === "sound" && (
-                                            <span className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full bg-background border shadow-sm flex items-center justify-center text-primary">
-                                                <Volume2 className="h-4 w-4" />
+                                            <span className="absolute -bottom-2 -right-2 flex h-8 w-8 items-center justify-center rounded-sm border border-border bg-card">
+                                                <Volume2 className="h-4 w-4 text-primary" aria-hidden="true" />
                                             </span>
                                         )}
                                     </div>
                                 ) : (
-                                    <div className="text-center text-muted-foreground px-4">
-                                        <ImageIcon className="w-10 h-10 mx-auto mb-2 opacity-40" />
+                                    <div className="px-4 text-center text-muted-foreground">
+                                        <span className="led led-idle mx-auto mb-3 block" aria-hidden="true" />
                                         <p className="text-sm">{t("noImageSelected")}</p>
                                     </div>
                                 )}
                                 {mode === "sound" && preview && (
-                                    <p className="text-[11px] text-muted-foreground text-center max-w-xs">
+                                    <p className="max-w-xs text-center text-[11px] text-muted-foreground">
                                         {audioFile ? t("audioAttached", { name: audioFile.name }) : (isVideo && useVideoAudio) ? t("videoAudioAttached") : t("audioMissing")}
                                     </p>
                                 )}
                             </div>
-                        </CardContent>
-                    </Card>
+                        </div>
+                    </section>
                 </div>
             </div>
         </SessionGuard>

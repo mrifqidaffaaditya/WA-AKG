@@ -64,6 +64,32 @@ export function ChatLayoutClient({ sessionId, initialJid }: ChatLayoutClientProp
         return () => window.removeEventListener("popstate", handlePopState);
     }, []);
 
+    // Keep the chat height synced with the visual viewport when a mobile
+    // keyboard shrinks it (iOS Safari does not resize dvh for the keyboard).
+    useEffect(() => {
+        const vv = window.visualViewport;
+        const root = document.documentElement;
+        if (!vv) return;
+        const KEYBOARD_THRESHOLD = 150;
+        const sync = () => {
+            const covered = window.innerHeight - vv.height;
+            if (covered > KEYBOARD_THRESHOLD) {
+                root.style.setProperty("--app-vvh", `${Math.round(vv.height)}px`);
+                if (window.scrollY !== 0) window.scrollTo(0, 0);
+            } else {
+                root.style.removeProperty("--app-vvh");
+            }
+        };
+        sync();
+        vv.addEventListener("resize", sync);
+        vv.addEventListener("scroll", sync);
+        return () => {
+            vv.removeEventListener("resize", sync);
+            vv.removeEventListener("scroll", sync);
+            root.style.removeProperty("--app-vvh");
+        };
+    }, []);
+
     const handleSelectChat = (jid: string, name?: string) => {
         setSelectedChat({ jid, name });
     };
@@ -76,10 +102,10 @@ export function ChatLayoutClient({ sessionId, initialJid }: ChatLayoutClientProp
     };
 
     return (
-        // Outer: flex row, full height, overflow hidden — containment chain root
-        <div className="flex h-full w-full min-h-0 overflow-hidden bg-background md:rounded-xl md:border md:border-border/40 md:shadow-sm">
+        // Outer: flex row, full height, overflow hidden. Containment chain root for --app-vvh.
+        <div className="flex h-full w-full min-h-0 overflow-hidden bg-background md:rounded-lg md:border md:border-border">
             {/* Chat List Panel */}
-            <div className={`w-full min-h-0 shrink-0 flex-col overflow-hidden md:flex md:w-80 lg:w-[340px] md:border-r md:border-border/40
+            <div className={`w-full min-h-0 shrink-0 flex-col overflow-hidden md:flex md:w-80 lg:w-[340px] md:border-r md:border-border
                 ${selectedChat ? "hidden md:flex" : "flex"}`}
             >
                 {/* Inner flex-col: header fixed + virtuoso fills rest */}
@@ -104,8 +130,8 @@ export function ChatLayoutClient({ sessionId, initialJid }: ChatLayoutClientProp
                 ) : (
                     <div className="flex-1 flex items-center justify-center min-w-0 min-h-0">
                         <div className="text-center p-6">
-                            <div className="h-16 w-16 rounded-2xl bg-muted/50 flex items-center justify-center mx-auto mb-4">
-                                <MessageCircle className="h-8 w-8 text-muted-foreground/40" />
+                            <div className="h-12 w-12 rounded-lg border border-border bg-card flex items-center justify-center mx-auto mb-3">
+                                <MessageCircle className="h-5 w-5 text-muted-foreground" />
                             </div>
                             <p className="text-sm text-muted-foreground">
                                 {t("selectChat")}

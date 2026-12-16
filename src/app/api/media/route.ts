@@ -23,7 +23,9 @@ function parseFilename(filename: string): { sessionId: string; keyId: string } |
 }
 
 /**
- * GET /api/media — List media files with full hierarchy: User > Session > Sender
+ * GET /api/media: list media files with full hierarchy: User > Session > Sender.
+ * Query: q (name/sender/session), type (image|video|audio|document),
+ *        sort (newest|oldest|largest|smallest|name), page (1-based), limit (max 100).
  */
 export async function GET(request: NextRequest) {
     const user = await getAuthenticatedUser(request);
@@ -31,9 +33,23 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ status: false, message: "Unauthorized", error: "Unauthorized" }, { status: 401 });
     }
 
+    const { searchParams } = new URL(request.url);
+    const q = (searchParams.get("q") || "").trim().toLowerCase();
+    const typeFilter = searchParams.get("type");
+    const sort = searchParams.get("sort") || "newest";
+    const page = Math.max(parseInt(searchParams.get("page") || "1", 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(searchParams.get("limit") || "50", 10) || 50, 1), 100);
+
     try {
         if (!existsSync(MEDIA_DIR)) {
-            return NextResponse.json({ status: true, message: "No media directory", data: { files: [], totalSize: 0, totalCount: 0 } });
+            return NextResponse.json({
+                status: true,
+                message: "No media directory",
+                data: {
+                    files: [], totalSize: 0, totalCount: 0, page, limit,
+                    stats: { totalCount: 0, totalSize: 0, image: 0, video: 0, audio: 0, document: 0 },
+                },
+            });
         }
 
         const isSuperAdmin = user.role === "SUPERADMIN";
@@ -83,7 +99,7 @@ export async function GET(request: NextRequest) {
         const messageMap = new Map(messages.map(m => [`${m.session.sessionId}-${m.keyId}`, m]));
 
         // Build response
-        const files = await Promise.all(
+        const allFiles = await Promise.all(
             ownedFiles.map(async ({ name, parsed }) => {
                 const filePath = path.join(MEDIA_DIR, name);
                 const fileStat = await stat(filePath);
@@ -122,17 +138,63 @@ export async function GET(request: NextRequest) {
             })
         );
 
-        files.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        // Stats are always computed on the full accessible set, not on the current page.
+        const stats = allFiles.reduce(
+            (acc, f) => {
+                acc[f.type] += 1;
+                acc.totalCount += 1;
+                acc.totalSize += f.size;
+                return acc;
+            },
+            { totalCount: 0, totalSize: 0, image: 0, video: 0, audio: 0, document: 0 }
+        );
 
-        const totalSize = files.reduce((sum, f) => sum + f.size, 0);
+        const filteredFiles = allFiles.filter((f) => {
+            if (typeFilter && ["image", "video", "audio", "document"].includes(typeFilter) && f.type !== typeFilter) {
+                return false;
+            }
+            if (!q) return true;
+            return (
+                f.name.toLowerCase().includes(q) ||
+                f.sessionId.toLowerCase().includes(q) ||
+                f.sessionName.toLowerCase().includes(q) ||
+                f.ownerName.toLowerCase().includes(q) ||
+                f.from.toLowerCase().includes(q) ||
+                (f.fromName || "").toLowerCase().includes(q)
+            );
+        });
+
+        switch (sort) {
+            case "oldest":
+                filteredFiles.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+                break;
+            case "largest":
+                filteredFiles.sort((a, b) => b.size - a.size);
+                break;
+            case "smallest":
+                filteredFiles.sort((a, b) => a.size - b.size);
+                break;
+            case "name":
+                filteredFiles.sort((a, b) => a.name.localeCompare(b.name));
+                break;
+            default:
+                filteredFiles.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        }
+
+        const filteredSize = filteredFiles.reduce((sum, f) => sum + f.size, 0);
+        const start = (page - 1) * limit;
+        const pagedFiles = filteredFiles.slice(start, start + limit);
 
         return NextResponse.json({
             status: true,
             message: "Media files fetched successfully",
             data: {
-                files,
-                totalSize,
-                totalCount: files.length,
+                files: pagedFiles,
+                totalSize: filteredSize,
+                totalCount: filteredFiles.length,
+                page,
+                limit,
+                stats,
             }
         });
     } catch (error: any) {

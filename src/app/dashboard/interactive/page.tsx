@@ -5,8 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
     Select,
     SelectContent,
@@ -15,7 +13,6 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import {
-    Sparkles,
     Send,
     Plus,
     Trash2,
@@ -24,21 +21,15 @@ import {
     Copy,
     ListFilter,
     MousePointerClick,
-    Zap,
-    CheckCircle2,
-    XCircle,
     Loader2,
     History,
-    Phone,
-    Layers,
-    Info,
-    ArrowRight
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/components/dashboard/session-provider";
 import { SessionGuard } from "@/components/dashboard/session-guard";
 import { ButtonType, InteractiveButtonItem } from "@/components/chat/interactive-message-dialog";
 import { useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
 
 interface TriggerLog {
     id: string;
@@ -59,6 +50,7 @@ export default function InteractivePage() {
 
 function InteractiveContent() {
     const t = useTranslations("interactive");
+    const tCommon = useTranslations("common");
     const { sessionId, sessions } = useSession();
     const [targetPhone, setTargetPhone] = useState("");
     const [activeTab, setActiveTab] = useState("presets");
@@ -71,10 +63,10 @@ function InteractiveContent() {
     // Custom composer state
     const [title, setTitle] = useState("Pengumuman Penting");
     const [body, setBody] = useState("Halo! Ini adalah pesan interaktif native flow WhatsApp. Silakan pilih aksi di bawah:");
-    const [footer, setFooter] = useState("Powered by WA-AKG Bot");
+    const [footer, setFooter] = useState("WA-AKG Bot");
     const [buttons, setButtons] = useState<InteractiveButtonItem[]>([
         { id: "1", type: "quick_reply", displayText: "Konfirmasi Pesanan", value: "confirm_order" },
-        { id: "2", type: "cta_url", displayText: "Kunjungi Website", value: "https://google.com" },
+        { id: "2", type: "cta_url", displayText: "Kunjungi Website", value: "https://example.com" },
         { id: "3", type: "cta_copy", displayText: "Salin Voucher DISKON", value: "DISKON50" },
     ]);
 
@@ -115,9 +107,9 @@ function InteractiveContent() {
                 body: "Halo! Apakah Anda ingin melanjutkan konfirmasi dan aktivasi layanan sekarang?",
                 footer: "Pilih salah satu tombol di bawah",
                 buttons: [
-                    { type: "quick_reply", displayText: "✅ Ya, Lanjutkan", id: "btn_yes" },
-                    { type: "quick_reply", displayText: "❌ Batalkan", id: "btn_no" },
-                    { type: "quick_reply", displayText: "💬 Tanya Admin", id: "btn_cs" }
+                    { type: "quick_reply", displayText: "Ya, Lanjutkan", id: "btn_yes" },
+                    { type: "quick_reply", displayText: "Batalkan", id: "btn_no" },
+                    { type: "quick_reply", displayText: "Tanya Admin", id: "btn_cs" }
                 ]
             }
         },
@@ -128,13 +120,13 @@ function InteractiveContent() {
             description: t("presets.ctaDescription"),
             badge: t("presets.ctaBadge"),
             payload: {
-                title: "Promo Spesial Hari Ini! 🎉",
+                title: "Promo Spesial Hari Ini",
                 body: "Dapatkan penawaran terbatas! Gunakan tombol di bawah untuk langsung membuka promo, menghubungi kami, atau menyalin kode voucher.",
                 footer: "Syarat & ketentuan berlaku",
                 buttons: [
-                    { type: "cta_url", displayText: "🌐 Buka Promo Website", url: "https://google.com" },
-                    { type: "cta_call", displayText: "📞 Hubungi Hotline", phoneNumber: "+628123456789" },
-                    { type: "cta_copy", displayText: "📋 Salin Kupon: HEMAT50", copyCode: "HEMAT50" }
+                    { type: "cta_url", displayText: "Buka Promo Website", url: "https://example.com" },
+                    { type: "cta_call", displayText: "Hubungi Hotline", phoneNumber: "+628123456789" },
+                    { type: "cta_copy", displayText: "Salin Kupon: HEMAT50", copyCode: "HEMAT50" }
                 ]
             }
         },
@@ -152,7 +144,7 @@ function InteractiveContent() {
                     {
                         type: "single_select",
                         title: "Daftar Layanan",
-                        buttonText: "📋 Buka Pilihan Menu",
+                        buttonText: "Buka Pilihan Menu",
                         sections: [
                             {
                                 title: "Layanan Utama",
@@ -180,12 +172,12 @@ function InteractiveContent() {
             description: t("presets.announcementDescription"),
             badge: t("presets.announcementBadge"),
             payload: {
-                title: "📢 PEMBERITAHUAN PEMELIHARAAN SISTEM",
+                title: "Pemberitahuan Pemeliharaan Sistem",
                 body: "Halo rekan-rekan, sistem server akan melakukan peningkatan infrastruktur pada malam ini pukul 23:00 - 01:00 WIB. Layanan akan kembali normal setelah proses selesai.",
                 footer: "Tim Teknis WhatsApp AKG",
                 buttons: [
-                    { type: "quick_reply", displayText: "👍 Saya Mengerti", id: "ack_ok" },
-                    { type: "cta_url", displayText: "📖 Cek Status Server", url: "https://google.com" }
+                    { type: "quick_reply", displayText: "Saya Mengerti", id: "ack_ok" },
+                    { type: "cta_url", displayText: "Cek Status Server", url: "https://example.com" }
                 ]
             }
         }
@@ -285,7 +277,7 @@ function InteractiveContent() {
         try {
             const formattedButtons = buttons.map((b, idx) => {
                 if (b.type === "cta_url") {
-                    return { type: "cta_url", displayText: b.displayText || `Link ${idx + 1}`, url: b.value || "https://google.com" };
+                    return { type: "cta_url", displayText: b.displayText || `Link ${idx + 1}`, url: b.value || "https://example.com" };
                 } else if (b.type === "cta_call") {
                     return { type: "cta_call", displayText: b.displayText || `Call ${idx + 1}`, phoneNumber: b.value || "+628123456789" };
                 } else if (b.type === "cta_copy") {
@@ -359,238 +351,227 @@ function InteractiveContent() {
         }
     };
 
+    const buttonIcon = (type: string) => {
+        if (type === "cta_url") return <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+        if (type === "cta_call") return <PhoneCall className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+        if (type === "cta_copy") return <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+        if (type === "single_select") return <ListFilter className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+        return <MousePointerClick className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+    };
+
+    const tabClass = (key: string) =>
+        cn(
+            "h-11 sm:h-9 px-3 text-sm rounded-md border transition-colors duration-150",
+            activeTab === key
+                ? "bg-secondary text-foreground border-border font-medium"
+                : "bg-card text-muted-foreground border-transparent hover:text-foreground"
+        );
+
     return (
-        <div className="flex-1 space-y-6 p-4 md:p-8 max-w-7xl mx-auto">
+        <div className="space-y-4 max-w-6xl mx-auto">
             {/* Page Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/40 pb-5">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
-                        <Sparkles className="h-6 w-6 text-primary" />
-                        {t("title")}
-                    </h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        {t("subtitle")}
-                    </p>
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div className="min-w-0">
+                    <h1 className="text-xl font-semibold text-foreground">{t("title")}</h1>
+                    <p className="text-sm text-muted-foreground mt-1">{t("subtitle")}</p>
                 </div>
             </div>
 
-            {/* Target & Session Configuration Bar */}
-            <Card className="border-border/60 shadow-sm bg-gradient-to-r from-card via-card to-primary/5">
-                <CardContent className="p-4 md:p-6">
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                        <div className="md:col-span-4 space-y-1.5">
-                            <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                                {t("activeSessionLabel")}
-                            </Label>
-                            <div className="text-sm font-medium px-3 py-2 rounded-lg bg-muted/40 border border-border/50 truncate">
-                                {sessions.find(s => s.sessionId === sessionId)?.name || sessionId || t("noActiveSession")}
-                            </div>
-                        </div>
-
-                        <div className="md:col-span-8 space-y-1.5">
-                            <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                                <Phone className="h-3.5 w-3.5 text-primary" />
-                                {t("targetLabel")}
-                            </Label>
-                            <div className="flex gap-2">
-                                <Input
-                                    value={targetPhone}
-                                    onChange={(e) => setTargetPhone(e.target.value)}
-                                    placeholder={t("targetPlaceholder")}
-                                    className="text-sm font-mono h-10"
-                                />
-                            </div>
-                            <p className="text-[11px] text-muted-foreground">
-                                {t("targetDescription")}
-                            </p>
+            {/* Target & Session */}
+            <section className="border border-border rounded-lg bg-card p-3 sm:p-4">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 md:items-start">
+                    <div className="md:col-span-4 space-y-1.5">
+                        <Label className="text-xs text-muted-foreground">{t("activeSessionLabel")}</Label>
+                        <div className="text-sm font-medium px-3 py-2 rounded-md bg-muted border border-border truncate">
+                            {sessions.find(s => s.sessionId === sessionId)?.name || sessionId || t("noActiveSession")}
                         </div>
                     </div>
-                </CardContent>
-            </Card>
 
-            {/* Main Tabs */}
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-                <TabsList className="grid grid-cols-2 max-w-md h-10">
-                    <TabsTrigger value="presets" className="text-xs flex items-center gap-2">
-                        <Zap className="h-4 w-4 text-amber-500" />
-                        {t("tabPresets")}
-                    </TabsTrigger>
-                    <TabsTrigger value="custom" className="text-xs flex items-center gap-2">
-                        <Layers className="h-4 w-4 text-blue-500" />
-                        {t("tabCustom")}
-                    </TabsTrigger>
-                </TabsList>
+                    <div className="md:col-span-8 space-y-1.5">
+                        <Label htmlFor="interactive-target" className="text-xs text-muted-foreground">{t("targetLabel")}</Label>
+                        <Input
+                            id="interactive-target"
+                            value={targetPhone}
+                            onChange={(e) => setTargetPhone(e.target.value)}
+                            placeholder={t("targetPlaceholder")}
+                            className="text-sm font-mono h-11 sm:h-9"
+                        />
+                        <p className="text-xs text-muted-foreground">{t("targetDescription")}</p>
+                    </div>
+                </div>
+            </section>
 
-                {/* TAB 1: 1-Click Test Triggers */}
-                <TabsContent value="presets" className="space-y-6">
-                    <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 flex items-start gap-3 text-xs text-amber-900 dark:text-amber-200">
-                        <Zap className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+            {/* Tabs */}
+            <div role="tablist" className="flex items-center gap-1 border-b border-border pb-2">
+                <button type="button" role="tab" aria-selected={activeTab === "presets"} className={tabClass("presets")} onClick={() => setActiveTab("presets")}>
+                    {t("tabPresets")}
+                </button>
+                <button type="button" role="tab" aria-selected={activeTab === "custom"} className={tabClass("custom")} onClick={() => setActiveTab("custom")}>
+                    {t("tabCustom")}
+                </button>
+            </div>
+
+            {activeTab === "presets" && (
+                <div className="space-y-4">
+                    <div className="border border-border rounded-md bg-muted p-3 flex items-start gap-2.5">
+                        <span className="led led-warn mt-1" aria-hidden="true" />
                         <div>
-                            <p className="font-semibold text-sm">{t("quickTestMode")}</p>
-                            <p className="text-muted-foreground mt-1 leading-relaxed">
-                                {t("quickTestDesc")}
-                            </p>
+                            <p className="text-sm font-medium text-foreground">{t("quickTestMode")}</p>
+                            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{t("quickTestDesc")}</p>
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {presets.map((preset) => (
-                            <Card key={preset.id} className="border-border/60 hover:border-primary/40 hover:shadow-md transition-all flex flex-col justify-between">
-                                <CardHeader className="pb-3">
-                                    <div className="flex items-center justify-between mb-1">
-                                        <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-                                            {preset.title}
-                                        </CardTitle>
-                                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                            <div key={preset.id} className="border border-border rounded-lg bg-card flex flex-col">
+                                <div className="p-3 sm:p-4 pb-3 space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h2 className="text-base font-semibold text-foreground">{preset.title}</h2>
+                                        <span className="shrink-0 text-xs text-muted-foreground border border-border rounded-sm px-1.5 py-0.5">
                                             {preset.badge}
                                         </span>
                                     </div>
-                                    <p className="text-xs font-medium text-muted-foreground">{preset.subtitle}</p>
-                                    <CardDescription className="text-xs leading-relaxed mt-2">
-                                        {preset.description}
-                                    </CardDescription>
-                                </CardHeader>
+                                    <p className="text-xs text-muted-foreground">{preset.subtitle}</p>
+                                    <p className="text-xs text-muted-foreground leading-relaxed">{preset.description}</p>
+                                </div>
 
-                                <CardContent className="space-y-4 pt-0">
-                                    {/* Mock Bubble Preview */}
-                                    <div className="bg-muted/40 rounded-xl p-3 border border-border/40 space-y-2">
+                                <div className="px-3 sm:px-4 flex-1 flex flex-col">
+                                    {/* Message preview */}
+                                    <div className="bg-muted border border-border rounded-md p-3 space-y-2">
                                         <div className="space-y-1">
-                                            <p className="text-xs font-semibold text-foreground">{preset.payload.title}</p>
+                                            <p className="text-xs font-medium text-foreground">{preset.payload.title}</p>
                                             <p className="text-xs text-muted-foreground line-clamp-3">{preset.payload.body}</p>
                                             {preset.payload.footer && (
-                                                <p className="text-[10px] text-muted-foreground/80 italic">{preset.payload.footer}</p>
+                                                <p className="text-xs text-muted-foreground italic">{preset.payload.footer}</p>
                                             )}
                                         </div>
 
-                                        <div className="pt-2 border-t border-border/40 space-y-1.5">
+                                        <div className="pt-2 border-t border-border space-y-1.5">
                                             {preset.payload.buttons.map((b: any, idx) => (
                                                 <div
                                                     key={idx}
-                                                    className="text-xs font-medium py-1.5 px-3 rounded-lg bg-background border border-border/60 text-center text-primary flex items-center justify-center gap-2 shadow-2xs"
+                                                    className="text-xs py-1.5 px-3 rounded-md bg-card border border-border text-foreground flex items-center justify-center gap-2"
                                                 >
-                                                    {b.type === "cta_url" && <ExternalLink className="h-3.5 w-3.5" />}
-                                                    {b.type === "cta_call" && <PhoneCall className="h-3.5 w-3.5" />}
-                                                    {b.type === "cta_copy" && <Copy className="h-3.5 w-3.5" />}
-                                                    {b.type === "single_select" && <ListFilter className="h-3.5 w-3.5" />}
-                                                    {b.type === "quick_reply" && <MousePointerClick className="h-3.5 w-3.5" />}
-                                                    <span>{b.displayText || b.buttonText || b.title}</span>
+                                                    {buttonIcon(b.type)}
+                                                    <span className="truncate">{b.displayText || b.buttonText || b.title}</span>
                                                 </div>
                                             ))}
                                         </div>
                                     </div>
+                                </div>
 
+                                <div className="p-3 sm:p-4">
                                     <Button
-                                        className="w-full text-xs font-semibold gap-2 h-9"
+                                        className="w-full shadow-none rounded-md h-11 sm:h-9"
                                         disabled={sendingPresetId !== null}
                                         onClick={() => handleTriggerTest(preset)}
                                     >
                                         {sendingPresetId === preset.id ? (
                                             <>
-                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                                                 {t("sendingTo", { target: targetPhone })}
                                             </>
                                         ) : (
                                             <>
-                                                <Zap className="h-3.5 w-3.5 text-amber-400" />
+                                                <Send className="h-4 w-4" aria-hidden="true" />
                                                 {t("triggerTestNow")}
                                             </>
                                         )}
                                     </Button>
-                                </CardContent>
-                            </Card>
+                                </div>
+                            </div>
                         ))}
                     </div>
-                </TabsContent>
+                </div>
+            )}
 
-                {/* TAB 2: Custom Builder */}
-                <TabsContent value="custom">
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                        {/* Editor Form (7 cols) */}
-                        <Card className="lg:col-span-7 border-border/60 shadow-sm">
-                            <CardHeader className="pb-4">
-                                <CardTitle className="text-base font-semibold flex items-center gap-2">
-                                    <Layers className="h-4 w-4 text-primary" />
-                                    {t("customComposerTitle")}
-                                </CardTitle>
-                                <CardDescription className="text-xs">
-                                    {t("customComposerDesc")}
-                                </CardDescription>
-                            </CardHeader>
-                            <CardContent className="space-y-4">
-                                <div className="space-y-1.5">
-                                    <Label className="text-xs font-medium">{t("headerTitleLabel")}</Label>
-                                    <Input
-                                        value={title}
-                                        onChange={(e) => setTitle(e.target.value)}
-                                        placeholder={t("headerTitlePlaceholder")}
-                                        className="text-xs h-9"
-                                    />
+            {activeTab === "custom" && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                    {/* Composer */}
+                    <section className="lg:col-span-7 border border-border rounded-lg bg-card">
+                        <div className="p-3 sm:p-4 border-b border-border">
+                            <h2 className="text-base font-semibold text-foreground">{t("customComposerTitle")}</h2>
+                            <p className="text-sm text-muted-foreground mt-1">{t("customComposerDesc")}</p>
+                        </div>
+                        <div className="p-3 sm:p-4 space-y-4">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="interactive-title" className="text-xs">{t("headerTitleLabel")}</Label>
+                                <Input
+                                    id="interactive-title"
+                                    value={title}
+                                    onChange={(e) => setTitle(e.target.value)}
+                                    placeholder={t("headerTitlePlaceholder")}
+                                    className="text-sm h-11 sm:h-9"
+                                />
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label htmlFor="interactive-body" className="text-xs">{t("bodyLabel")}</Label>
+                                <Textarea
+                                    id="interactive-body"
+                                    value={body}
+                                    onChange={(e) => setBody(e.target.value)}
+                                    placeholder={t("bodyPlaceholder")}
+                                    rows={4}
+                                    className="text-sm resize-none"
+                                />
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label htmlFor="interactive-footer" className="text-xs">{t("footerLabel")}</Label>
+                                <Input
+                                    id="interactive-footer"
+                                    value={footer}
+                                    onChange={(e) => setFooter(e.target.value)}
+                                    placeholder={t("footerPlaceholder")}
+                                    className="text-sm h-11 sm:h-9"
+                                />
+                            </div>
+
+                            {/* Dynamic Buttons */}
+                            <div className="space-y-3 pt-3 border-t border-border">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs text-muted-foreground">
+                                        {t("buttonsCount", { count: buttons.length })}
+                                    </span>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={handleAddButton}
+                                        disabled={buttons.length >= 10}
+                                        className="shadow-none rounded-md h-11 sm:h-8 text-xs"
+                                    >
+                                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                        {t("addButton")}
+                                    </Button>
                                 </div>
 
-                                <div className="space-y-1.5">
-                                    <Label className="text-xs font-medium">{t("bodyLabel")}</Label>
-                                    <Textarea
-                                        value={body}
-                                        onChange={(e) => setBody(e.target.value)}
-                                        placeholder={t("bodyPlaceholder")}
-                                        rows={4}
-                                        className="text-xs resize-none"
-                                    />
-                                </div>
-
-                                <div className="space-y-1.5">
-                                    <Label className="text-xs font-medium">{t("footerLabel")}</Label>
-                                    <Input
-                                        value={footer}
-                                        onChange={(e) => setFooter(e.target.value)}
-                                        placeholder={t("footerPlaceholder")}
-                                        className="text-xs h-9"
-                                    />
-                                </div>
-
-                                {/* Dynamic Buttons */}
-                                <div className="space-y-3 pt-3 border-t border-border/40">
-                                    <div className="flex items-center justify-between">
-                                        <Label className="text-xs font-medium flex items-center gap-1.5">
-                                            <MousePointerClick className="h-3.5 w-3.5 text-primary" />
-                                            {t("buttonsCount", { count: buttons.length })}
-                                        </Label>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={handleAddButton}
-                                            disabled={buttons.length >= 10}
-                                            className="h-8 text-xs gap-1.5"
+                                <div className="space-y-2 max-h-80 overflow-y-auto pr-1 styled-scrollbar">
+                                    {buttons.length === 0 && (
+                                        <p className="text-xs text-muted-foreground text-center py-6 bg-muted rounded-md border border-dashed border-border">
+                                            {t("noButtons")}
+                                        </p>
+                                    )}
+                                    {buttons.map((btn, index) => (
+                                        <div
+                                            key={btn.id}
+                                            className="p-3 rounded-md border border-border bg-muted space-y-2 text-xs"
                                         >
-                                            <Plus className="h-3.5 w-3.5" />
-                                            {t("addButton")}
-                                        </Button>
-                                    </div>
-
-                                    <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-                                        {buttons.length === 0 && (
-                                            <p className="text-xs text-muted-foreground text-center py-6 bg-muted/20 rounded-xl border border-dashed">
-                                                {t("noButtons")}
-                                            </p>
-                                        )}
-                                        {buttons.map((btn, index) => (
-                                            <div
-                                                key={btn.id}
-                                                className="p-3.5 rounded-xl border border-border/60 bg-muted/20 space-y-2.5 text-xs"
-                                            >
-                                                <div className="flex items-center gap-2">
-                                                    <span className="h-6 w-6 rounded-full bg-primary/10 text-primary text-xs font-semibold flex items-center justify-center shrink-0">
+                                            <div className="grid grid-cols-1 sm:flex sm:items-center gap-2">
+                                                <Label className="sr-only" htmlFor={`btn-type-${btn.id}`}>{t("buttonsLabel")}</Label>
+                                                <div className="flex items-center gap-2 sm:shrink-0">
+                                                    <span className="h-7 w-7 shrink-0 border border-border rounded-sm bg-card text-xs font-mono tnum flex items-center justify-center text-muted-foreground">
                                                         {index + 1}
                                                     </span>
-                                                    <div className="w-36 shrink-0">
+                                                    <div className="w-full sm:w-36">
                                                         <Select
                                                             value={btn.type}
                                                             onValueChange={(val: ButtonType) =>
                                                                 handleUpdateButton(btn.id, "type", val)
                                                             }
                                                         >
-                                                            <SelectTrigger className="h-8 text-xs">
+                                                            <SelectTrigger id={`btn-type-${btn.id}`} className="h-11 sm:h-9 w-full text-xs">
                                                                 <SelectValue />
                                                             </SelectTrigger>
                                                             <SelectContent>
@@ -602,200 +583,185 @@ function InteractiveContent() {
                                                             </SelectContent>
                                                         </Select>
                                                     </div>
+                                                </div>
+                                                <Input
+                                                    value={btn.displayText}
+                                                    onChange={(e) =>
+                                                        handleUpdateButton(btn.id, "displayText", e.target.value)
+                                                    }
+                                                    placeholder={t("buttonLabelPlaceholder")}
+                                                    aria-label={t("buttonLabelPlaceholder")}
+                                                    className="h-11 sm:h-9 text-sm flex-1"
+                                                />
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-11 w-11 sm:h-9 sm:w-9 text-muted-foreground hover:text-destructive shrink-0 self-start sm:self-auto"
+                                                    onClick={() => handleRemoveButton(btn.id)}
+                                                    aria-label={`${tCommon("delete")} ${index + 1}`}
+                                                >
+                                                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                                </Button>
+                                            </div>
+
+                                            <div className="sm:pl-9">
+                                                {btn.type === "cta_url" && (
                                                     <Input
-                                                        value={btn.displayText}
+                                                        value={btn.value}
                                                         onChange={(e) =>
-                                                            handleUpdateButton(btn.id, "displayText", e.target.value)
+                                                            handleUpdateButton(btn.id, "value", e.target.value)
                                                         }
-                                                        placeholder={t("buttonLabelPlaceholder")}
-                                                        className="h-8 text-xs flex-1"
+                                                        placeholder="https://example.com/promo"
+                                                        aria-label="URL"
+                                                        className="h-11 sm:h-9 text-xs font-mono"
                                                     />
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        className="h-8 w-8 text-muted-foreground hover:text-destructive shrink-0"
-                                                        onClick={() => handleRemoveButton(btn.id)}
-                                                    >
-                                                        <Trash2 className="h-3.5 w-3.5" />
-                                                    </Button>
-                                                </div>
-
-                                                <div className="pl-8">
-                                                    {btn.type === "cta_url" && (
-                                                        <Input
-                                                            value={btn.value}
-                                                            onChange={(e) =>
-                                                                handleUpdateButton(btn.id, "value", e.target.value)
-                                                            }
-                                                            placeholder="https://example.com/promo"
-                                                            className="h-8 text-xs"
-                                                        />
-                                                    )}
-                                                    {btn.type === "cta_call" && (
-                                                        <Input
-                                                            value={btn.value}
-                                                            onChange={(e) =>
-                                                                handleUpdateButton(btn.id, "value", e.target.value)
-                                                            }
-                                                            placeholder="+6281234567890"
-                                                            className="h-8 text-xs"
-                                                        />
-                                                    )}
-                                                    {btn.type === "cta_copy" && (
-                                                        <Input
-                                                            value={btn.value}
-                                                            onChange={(e) =>
-                                                                handleUpdateButton(btn.id, "value", e.target.value)
-                                                            }
-                                                            placeholder="CODE50"
-                                                            className="h-8 text-xs"
-                                                        />
-                                                    )}
-                                                    {btn.type === "quick_reply" && (
-                                                        <Input
-                                                            value={btn.value}
-                                                            onChange={(e) =>
-                                                                handleUpdateButton(btn.id, "value", e.target.value)
-                                                            }
-                                                            placeholder="btn_confirm"
-                                                            className="h-8 text-xs"
-                                                        />
-                                                    )}
-                                                    {btn.type === "single_select" && (
-                                                        <Input
-                                                            value={btn.value}
-                                                            onChange={(e) =>
-                                                                handleUpdateButton(btn.id, "value", e.target.value)
-                                                            }
-                                                            placeholder="Option 1, Option 2, Option 3"
-                                                            className="h-8 text-xs"
-                                                        />
-                                                    )}
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-
-                        {/* Preview & Submit (5 cols) */}
-                        <div className="lg:col-span-5 space-y-4">
-                            <Card className="border-border/60 shadow-sm">
-                                <CardHeader className="pb-3">
-                                    <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                                        <Sparkles className="h-4 w-4 text-amber-500" />
-                                        {t("mockupTitle")}
-                                    </CardTitle>
-                                    <CardDescription className="text-xs">
-                                        {t("mockupDesc")}
-                                    </CardDescription>
-                                </CardHeader>
-                                <CardContent className="pt-0">
-                                    <div className="bg-[#efeae2] dark:bg-[#0b141a] p-4 rounded-xl border border-border/50 flex flex-col justify-center items-center shadow-inner relative overflow-hidden min-h-[280px]">
-                                        <div className="w-full max-w-xs bg-white dark:bg-[#1f2c34] rounded-2xl shadow-md border border-border/20 overflow-hidden text-left">
-                                            <div className="p-3.5 space-y-1.5">
-                                                {title && (
-                                                    <h4 className="text-xs font-bold text-foreground leading-tight">
-                                                        {title}
-                                                    </h4>
                                                 )}
-                                                <p className="text-xs text-foreground/90 whitespace-pre-wrap leading-relaxed">
-                                                    {body || "..."}
-                                                </p>
-                                                {footer && (
-                                                    <p className="text-[10px] text-muted-foreground pt-1 border-t border-border/20">
-                                                        {footer}
-                                                    </p>
+                                                {btn.type === "cta_call" && (
+                                                    <Input
+                                                        value={btn.value}
+                                                        onChange={(e) =>
+                                                            handleUpdateButton(btn.id, "value", e.target.value)
+                                                        }
+                                                        placeholder="+6281234567890"
+                                                        aria-label="Phone"
+                                                        className="h-11 sm:h-9 text-xs font-mono"
+                                                    />
                                                 )}
-                                                <div className="text-[9px] text-muted-foreground text-right mt-1">
-                                                    12:00 PM ✓✓
-                                                </div>
+                                                {btn.type === "cta_copy" && (
+                                                    <Input
+                                                        value={btn.value}
+                                                        onChange={(e) =>
+                                                            handleUpdateButton(btn.id, "value", e.target.value)
+                                                        }
+                                                        placeholder="CODE50"
+                                                        aria-label="Copy code"
+                                                        className="h-11 sm:h-9 text-xs font-mono"
+                                                    />
+                                                )}
+                                                {btn.type === "quick_reply" && (
+                                                    <Input
+                                                        value={btn.value}
+                                                        onChange={(e) =>
+                                                            handleUpdateButton(btn.id, "value", e.target.value)
+                                                        }
+                                                        placeholder="btn_confirm"
+                                                        aria-label="Button id"
+                                                        className="h-11 sm:h-9 text-xs font-mono"
+                                                    />
+                                                )}
+                                                {btn.type === "single_select" && (
+                                                    <Input
+                                                        value={btn.value}
+                                                        onChange={(e) =>
+                                                            handleUpdateButton(btn.id, "value", e.target.value)
+                                                        }
+                                                        placeholder="Option 1, Option 2, Option 3"
+                                                        aria-label="List options"
+                                                        className="h-11 sm:h-9 text-xs"
+                                                    />
+                                                )}
                                             </div>
-
-                                            {buttons.length > 0 && (
-                                                <div className="border-t border-border/30 divide-y divide-border/30 bg-muted/10">
-                                                    {buttons.map((btn) => (
-                                                        <div
-                                                             key={btn.id}
-                                                            className="py-2.5 px-3 text-center text-xs font-medium text-primary hover:bg-primary/5 cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
-                                                        >
-                                                            {btn.type === "cta_url" && <ExternalLink className="h-3.5 w-3.5" />}
-                                                            {btn.type === "cta_call" && <PhoneCall className="h-3.5 w-3.5" />}
-                                                            {btn.type === "cta_copy" && <Copy className="h-3.5 w-3.5" />}
-                                                            {btn.type === "single_select" && <ListFilter className="h-3.5 w-3.5" />}
-                                                            {btn.type === "quick_reply" && <MousePointerClick className="h-3.5 w-3.5" />}
-                                                            <span className="truncate">{btn.displayText || "Action"}</span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            )}
                                         </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    </section>
 
-                                        <span className="text-[10px] text-muted-foreground mt-3">
-                                            Native Flow Protocol Baileys
-                                        </span>
+                    {/* Preview & send */}
+                    <section className="lg:col-span-5 border border-border rounded-lg bg-card self-start">
+                        <div className="p-3 sm:p-4 border-b border-border">
+                            <h2 className="text-base font-semibold text-foreground">{t("mockupTitle")}</h2>
+                            <p className="text-sm text-muted-foreground mt-1">{t("mockupDesc")}</p>
+                        </div>
+                        <div className="p-3 sm:p-4">
+                            <div className="bg-muted p-3 sm:p-4 rounded-md border border-border flex flex-col items-center justify-center min-h-[280px]">
+                                <div className="w-full max-w-xs bg-card rounded-lg border border-border overflow-hidden text-left">
+                                    <div className="p-3 space-y-1.5">
+                                        {title && (
+                                            <p className="text-xs font-semibold text-foreground leading-tight">{title}</p>
+                                        )}
+                                        <p className="text-xs text-foreground whitespace-pre-wrap leading-relaxed">
+                                            {body || "..."}
+                                        </p>
+                                        {footer && (
+                                            <p className="text-xs text-muted-foreground pt-1 border-t border-border">
+                                                {footer}
+                                            </p>
+                                        )}
                                     </div>
 
-                                    <Button
-                                        onClick={handleSendCustom}
-                                        disabled={isSendingCustom}
-                                        className="w-full mt-4 font-semibold text-xs gap-2 h-10"
-                                    >
-                                        {isSendingCustom ? (
-                                            <>
-                                                <Loader2 className="h-4 w-4 animate-spin" />
-                                                {t("sendingTo", { target: targetPhone })}
-                                            </>
-                                        ) : (
-                                            <>
-                                                <Send className="h-4 w-4" />
-                                                {t("sendCustomButton")}
-                                            </>
-                                        )}
-                                    </Button>
-                                </CardContent>
-                            </Card>
-                        </div>
-                    </div>
-                </TabsContent>
-            </Tabs>
+                                    {buttons.length > 0 && (
+                                        <div className="border-t border-border divide-y divide-border">
+                                            {buttons.map((btn) => (
+                                                <div
+                                                    key={btn.id}
+                                                    className="py-2.5 px-3 text-center text-xs font-medium text-foreground flex items-center justify-center gap-1.5"
+                                                >
+                                                    {buttonIcon(btn.type)}
+                                                    <span className="truncate">{btn.displayText || "Action"}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
 
-            {/* Recent Activity Log */}
+                                <span className="text-xs text-muted-foreground mt-3">
+                                    Native Flow Protocol Baileys
+                                </span>
+                            </div>
+
+                            <Button
+                                onClick={handleSendCustom}
+                                disabled={isSendingCustom}
+                                className="w-full mt-4 shadow-none rounded-md h-11 sm:h-9"
+                            >
+                                {isSendingCustom ? (
+                                    <>
+                                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                                        {t("sendingTo", { target: targetPhone })}
+                                    </>
+                                ) : (
+                                    <>
+                                        <Send className="h-4 w-4" aria-hidden="true" />
+                                        {t("sendCustomButton")}
+                                    </>
+                                )}
+                            </Button>
+                        </div>
+                    </section>
+                </div>
+            )}
+
+            {/* Recent Activity */}
             {triggerLogs.length > 0 && (
-                <Card className="border-border/60 shadow-sm">
-                    <CardHeader className="py-3 px-6 border-b border-border/40">
-                        <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                            <History className="h-4 w-4 text-muted-foreground" />
-                            {t("historyTitle")}
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                        <div className="divide-y divide-border/40 max-h-60 overflow-y-auto">
-                            {triggerLogs.map((log) => (
-                                <div key={log.id} className="px-6 py-3 flex items-center justify-between text-xs hover:bg-muted/20">
-                                    <div className="flex items-center gap-3">
-                                        {log.status === "success" ? (
-                                            <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
-                                        ) : (
-                                            <XCircle className="h-4 w-4 text-destructive shrink-0" />
-                                        )}
+                <section className="border border-border rounded-lg bg-card">
+                    <div className="p-3 sm:p-4 border-b border-border flex items-center gap-2">
+                        <History className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                        <h2 className="text-base font-semibold text-foreground">{t("historyTitle")}</h2>
+                    </div>
+                    <div className="divide-y divide-border max-h-60 overflow-y-auto styled-scrollbar">
+                        {triggerLogs.map((log) => (
+                            <div key={log.id} className="px-3 sm:px-4 py-3 flex items-start justify-between gap-3 text-xs">
+                                <div className="flex items-start gap-2 min-w-0">
+                                    <span className={cn("led mt-1", log.status === "success" ? "led-live" : "led-error")} aria-hidden="true" />
+                                    <div className="min-w-0">
                                         <div>
-                                            <span className="font-semibold text-foreground">{log.type}</span>
+                                            <span className="font-medium text-foreground">{log.type}</span>
                                             <span className="text-muted-foreground mx-1.5">{t("to")}</span>
-                                            <span className="font-mono text-foreground">{log.target}</span>
-                                            {log.error && (
-                                                <p className="text-[11px] text-destructive mt-0.5">{log.error}</p>
-                                            )}
+                                            <span className="font-mono text-foreground break-all">{log.target}</span>
                                         </div>
+                                        {log.error && (
+                                            <p className="text-xs text-destructive mt-0.5 break-all">{log.error}</p>
+                                        )}
                                     </div>
-                                    <span className="text-[11px] text-muted-foreground">{log.timestamp}</span>
                                 </div>
-                            ))}
-                        </div>
-                    </CardContent>
-                </Card>
+                                <span className="text-xs text-muted-foreground font-mono tnum shrink-0">{log.timestamp}</span>
+                            </div>
+                        ))}
+                    </div>
+                </section>
             )}
         </div>
     );

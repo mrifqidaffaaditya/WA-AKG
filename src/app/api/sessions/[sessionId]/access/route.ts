@@ -1,4 +1,5 @@
 import { NextResponse, NextRequest } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser, isSessionOwner } from "@/lib/api-auth";
 import { z } from "zod";
@@ -42,20 +43,72 @@ export async function GET(
             return NextResponse.json({ status: false, message: "Session not found" }, { status: 404 });
         }
 
-        const accessList = await prisma.sessionAccess.findMany({
-            where: { sessionId: dbSession.id },
+        const url = new URL(request.url);
+        const q = (url.searchParams.get("q") || "").trim();
+        const pageParam = url.searchParams.get("page");
+        const limitParam = url.searchParams.get("limit");
+        const paginate = pageParam !== null || limitParam !== null;
+        const page = Math.max(parseInt(pageParam || "1", 10) || 1, 1);
+        const pageSize = Math.min(Math.max(parseInt(limitParam || "25", 10) || 25, 1), 100);
+
+        const where: Prisma.SessionAccessWhereInput = { sessionId: dbSession.id };
+        if (q) {
+            where.user = {
+                is: {
+                    OR: [
+                        { name: { contains: q } },
+                        { email: { contains: q } }
+                    ]
+                }
+            };
+        }
+
+        // Default path: keep the historical full-list response for existing clients.
+        if (!q && !paginate) {
+            const accessList = await prisma.sessionAccess.findMany({
+                where,
+                include: {
+                    user: {
+                        select: { id: true, name: true, email: true, role: true }
+                    }
+                },
+                orderBy: { createdAt: "desc" }
+            });
+
+            return NextResponse.json({
+                status: true,
+                message: "Access list retrieved successfully",
+                data: accessList
+            });
+        }
+
+        const findManyArgs: Prisma.SessionAccessFindManyArgs = {
+            where,
             include: {
                 user: {
                     select: { id: true, name: true, email: true, role: true }
                 }
             },
-            orderBy: { createdAt: "desc" }
-        });
+            orderBy: [{ createdAt: "desc" }, { id: "asc" }]
+        };
+        if (paginate) {
+            findManyArgs.take = pageSize;
+            findManyArgs.skip = (page - 1) * pageSize;
+        }
+
+        const [accessList, total] = await prisma.$transaction([
+            prisma.sessionAccess.findMany(findManyArgs),
+            prisma.sessionAccess.count({ where })
+        ]);
 
         return NextResponse.json({
             status: true,
             message: "Access list retrieved successfully",
-            data: accessList
+            data: accessList,
+            total,
+            page: paginate ? page : 1,
+            pageSize: paginate ? pageSize : total,
+            hasMore: paginate ? page * pageSize < total : false
         });
     } catch (error) {
         console.error("Get session access error:", error);

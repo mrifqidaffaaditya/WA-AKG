@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Send, Paperclip, ArrowLeft, FileText, Image as ImageIcon, Music, Video, Download, ArrowDown, CornerUpLeft, Copy, Trash2, Info, X, Sparkles, RefreshCw, Volume2, VolumeX } from "lucide-react";
+import { Send, Paperclip, ArrowLeft, FileText, Image as ImageIcon, Music, Video, Download, ArrowDown, CornerUpLeft, Copy, Trash2, Info, X, RefreshCw, Volume2, VolumeX, MousePointerClick } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
     AlertDialog,
@@ -74,9 +74,9 @@ function LazyMedia({ src, alt }: { src: string; alt: string }) {
         return () => obs.disconnect();
     }, []);
     return (
-        <div ref={ref} className="mb-1.5 overflow-hidden rounded-xl">
-            {visible ? <img src={src} alt={alt} className={`max-w-full max-h-60 object-cover rounded-xl transition-opacity ${loaded ? 'opacity-100' : 'opacity-0'}`} onLoad={() => setLoaded(true)} loading="lazy" />
-                : <div className="h-40 bg-muted/30 rounded-xl animate-pulse" />}
+        <div ref={ref} className="mb-1.5 overflow-hidden rounded-lg">
+            {visible ? <img src={src} alt={alt} className={`max-w-full max-h-60 object-cover rounded-lg transition-opacity ${loaded ? 'opacity-100' : 'opacity-0'}`} onLoad={() => setLoaded(true)} loading="lazy" />
+                : <div className="h-40 bg-muted rounded-lg" />}
         </div>
     );
 }
@@ -91,9 +91,9 @@ function LazyVideo({ src }: { src: string }) {
         return () => obs.disconnect();
     }, []);
     return (
-        <div ref={ref} className="mb-1.5 overflow-hidden rounded-xl">
-            {visible ? <video src={src} controls className="max-w-full max-h-60 rounded-xl" preload="none" />
-                : <div className="h-32 bg-muted/30 rounded-xl animate-pulse flex items-center justify-center"><Video className="h-6 w-6 text-muted-foreground/50" /></div>}
+        <div ref={ref} className="mb-1.5 overflow-hidden rounded-lg">
+            {visible ? <video src={src} controls className="max-w-full max-h-60 rounded-lg" preload="none" />
+                : <div className="h-32 bg-muted rounded-lg flex items-center justify-center"><Video className="h-6 w-6 text-muted-foreground" /></div>}
         </div>
     );
 }
@@ -130,7 +130,7 @@ function SoundStickerAudio({ src }: { src: string }) {
     };
     return (
         <button type="button" onClick={toggle} title="Play sound" aria-label={playing ? "Stop sticker audio" : "Play sticker audio"}
-            className="absolute -bottom-1 -right-1 h-7 w-7 rounded-full bg-background/90 border border-border/60 shadow-sm flex items-center justify-center text-primary hover:bg-background transition-colors">
+            className="absolute -bottom-1 -right-1 h-8 w-8 rounded-full bg-background border border-border flex items-center justify-center text-primary hover:bg-muted transition-colors">
             {playing ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
         </button>
     );
@@ -167,7 +167,7 @@ function formatMessageContent(content: string) {
                     href={part}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="underline hover:opacity-80 font-medium break-all text-blue-500 dark:text-blue-400"
+                    className="underline underline-offset-2 hover:opacity-80 font-medium break-all text-info"
                     onClick={(e) => e.stopPropagation()}
                 >
                     {part}
@@ -220,11 +220,11 @@ function ContextMenu({ state, onClose, onReply, onDelete }: { state: ContextMenu
     if (state.y > window.innerHeight - 200) style.top = state.y - 180;
 
     return (
-        <div ref={ref} style={style} className="w-44 rounded-xl bg-popover border shadow-xl py-1 animate-in fade-in zoom-in-95 origin-top-left">
+        <div ref={ref} style={style} className="w-44 rounded-xl bg-popover border border-border py-1 shadow-lg animate-in fade-in duration-150">
             {items.map((item, i) => (
                 <button key={i} onClick={item.action} className={cn(
                     "w-full flex items-center gap-2.5 px-3 py-2 text-sm transition-colors cursor-pointer",
-                    item.dangerous ? "text-red-500 hover:bg-red-500/10" : "text-foreground hover:bg-muted"
+                    item.dangerous ? "text-destructive hover:bg-destructive/10" : "text-foreground hover:bg-muted"
                 )}>
                     <item.icon className="h-3.5 w-3.5 shrink-0" />
                     {item.label}
@@ -524,7 +524,7 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
 
     return (
         <div
-            className="flex-1 flex flex-col bg-muted/20 min-w-0 min-h-0 relative"
+            className="flex-1 flex flex-col bg-background min-w-0 min-h-0 relative"
             onDragEnter={handleDragEnter}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
@@ -544,9 +544,9 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
 
             {/* Drag overlay with pointer-events-none to prevent flickering */}
             {isDragging && (
-                <div className="pointer-events-none absolute inset-0 z-50 bg-background/80 backdrop-blur-sm border-2 border-dashed border-primary flex items-center justify-center flex-col gap-3 rounded-lg m-2">
-                    <Paperclip className="h-8 w-8 text-primary" />
-                    <p className="text-lg font-semibold text-primary">Drop files here</p>
+                <div className="pointer-events-none absolute inset-0 z-50 bg-background/95 border-2 border-dashed border-primary flex items-center justify-center flex-col gap-3 rounded-lg m-2">
+                    <Paperclip className="h-8 w-8 text-foreground" />
+                    <p className="text-sm font-medium text-foreground">Drop files here</p>
                 </div>
             )}
 
@@ -577,34 +577,32 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
 
             {/* Loading older indicator */}
             {loadingMore && (
-                <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40 bg-background/80 backdrop-blur-sm px-3 py-1 rounded-full shadow-sm border text-xs flex items-center gap-2">
+                <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40 bg-background px-3 py-1.5 rounded-md border border-border text-xs flex items-center gap-2">
                     <div className="h-3 w-3 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
                     {t("loadingOlder")}
                 </div>
             )}
 
             {/* Header */}
-            <div className="shrink-0 h-14 px-2.5 sm:px-3 border-b border-border/40 bg-background/85 backdrop-blur-sm flex items-center gap-2.5 sm:gap-3 z-10">
+            <div className="shrink-0 h-14 px-2.5 sm:px-3 border-b border-border bg-background flex items-center gap-2.5 sm:gap-3 z-10">
                 {onBack && (
-                    <Button variant="ghost" size="icon" aria-label={tCommon("back")} className="h-9 w-9 md:hidden shrink-0 -ml-1 text-muted-foreground hover:text-foreground" onClick={onBack}>
+                    <Button variant="ghost" size="icon" aria-label={tCommon("back")} className="h-11 w-11 md:hidden shrink-0 -ml-1 rounded-md text-muted-foreground hover:text-foreground" onClick={onBack}>
                         <ArrowLeft className="h-4.5 w-4.5" />
                     </Button>
                 )}
                 <Avatar className="h-9 w-9 shrink-0">
-                    <AvatarFallback className="text-xs font-medium bg-gradient-to-br from-primary/20 to-blue-500/20 text-primary">
+                    <AvatarFallback className="text-xs font-medium bg-secondary text-muted-foreground">
                         {displayName.slice(0, 2).toUpperCase()}
                     </AvatarFallback>
                 </Avatar>
                 <div className="flex-1 min-w-0">
                     <h3 className="text-sm font-semibold text-foreground truncate">{displayName}</h3>
-                    <p className="text-[10px] text-muted-foreground truncate">{jid}</p>
+                    <p className="text-[11px] font-mono tnum text-muted-foreground truncate">{jid}</p>
                 </div>
             </div>
 
             {/* Messages */}
-            <div ref={scrollRef} className="flex-1 overflow-y-auto px-2.5 sm:px-4 py-2.5 sm:py-3 min-h-0 styled-scrollbar" onScroll={handleScroll}
-                style={{ backgroundImage: `radial-gradient(circle at 1px 1px, hsl(var(--muted-foreground) / 0.04) 1px, transparent 0)`, backgroundSize: '24px 24px' }}
-            >
+            <div ref={scrollRef} className="flex-1 overflow-y-auto px-2.5 sm:px-4 py-2.5 sm:py-3 min-h-0 styled-scrollbar bg-background" onScroll={handleScroll}>
                 <div className="flex flex-col gap-2 sm:gap-3 max-w-3xl mx-auto">
                     {loading && messages.length === 0 && (
                         <div className="flex-1 flex items-center justify-center py-32">
@@ -613,7 +611,7 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                     )}
                     {!hasMore && messages.length > 0 && (
                         <div className="text-center py-4">
-                            <span className="text-[10px] font-medium text-muted-foreground bg-background/80 px-3 py-1 rounded-full border border-border/30">{t("beginningOfConversation")}</span>
+                            <span className="text-[11px] text-muted-foreground bg-background px-2.5 py-1 rounded-sm border border-border">{t("beginningOfConversation")}</span>
                         </div>
                     )}
                     {messages.length === 0 && !loading && (
@@ -625,7 +623,7 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                             <div key={msg.keyId} id={`msg-${msg.keyId}`}>
                                 {showDate && (
                                     <div className="flex justify-center my-2">
-                                        <span className="text-[10px] font-medium text-muted-foreground bg-background/80 backdrop-blur-sm px-3 py-1 rounded-full shadow-sm border border-border/30">
+                                        <span className="text-[11px] font-mono tnum text-muted-foreground bg-background px-2.5 py-1 rounded-sm border border-border">
                                             {getDateLabel(msg.timestamp)}
                                         </span>
                                     </div>
@@ -634,25 +632,25 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                                     {/* Reply button: my msg on left */}
                                     {msg.fromMe && (
                                         <button onClick={() => { setReplyingTo(msg); scrollToBottom(true); }}
-                                            className="hidden sm:flex self-center p-1.5 text-muted-foreground/40 hover:text-amber-500 hover:bg-amber-500/10 rounded-lg transition-all opacity-0 group-hover:opacity-100 cursor-pointer shrink-0 order-first"
-                                            title="Reply">
+                                            className="hidden sm:flex self-center h-8 w-8 items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer shrink-0 order-first"
+                                            title={t("reply")} aria-label={t("reply")}>
                                             <CornerUpLeft className="h-3.5 w-3.5" />
                                         </button>
                                     )}
                                     <div className={cn(
-                                        "flex flex-col max-w-[86%] sm:max-w-[70%] rounded-2xl px-2.5 py-1.5 sm:px-3 sm:py-2 shadow-sm overflow-hidden cursor-context-menu",
-                                        msg.fromMe ? "bg-primary text-primary-foreground rounded-br-sm" : "bg-background border border-border/40 rounded-bl-sm"
+                                        "flex flex-col max-w-[86%] sm:max-w-[70%] rounded-lg px-2.5 py-1.5 sm:px-3 sm:py-2 overflow-hidden cursor-context-menu border",
+                                        msg.fromMe ? "bg-primary/12 border-primary/25 rounded-br-sm" : "bg-card border-border rounded-bl-sm"
                                     )} onContextMenu={(e) => handleContextMenu(e, msg)}>
                                         {!msg.fromMe && jid.endsWith("@g.us") && msg.pushName && (
-                                            <span className="text-[10px] font-semibold text-primary block mb-0.5">{msg.pushName}</span>
+                                            <span className="text-[11px] font-medium text-muted-foreground block mb-0.5">{msg.pushName}</span>
                                         )}
                                         {msg.quoted && (
                                             <div 
                                                 className={cn(
-                                                    "mb-1.5 px-2 py-1 rounded-lg border-l-4 text-xs select-none cursor-pointer text-left bg-muted/40",
-                                                    msg.fromMe 
-                                                        ? "border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground/90 hover:bg-primary-foreground/15" 
-                                                        : "border-primary bg-muted text-muted-foreground hover:bg-muted/60"
+                                                    "mb-1.5 px-2 py-1 rounded-sm border-l-2 text-xs select-none cursor-pointer text-left",
+                                                    msg.fromMe
+                                                        ? "border-primary/60 bg-background/50 text-muted-foreground hover:bg-background/70"
+                                                        : "border-primary/60 bg-muted text-muted-foreground hover:bg-muted/70"
                                                 )}
                                                 onClick={(e) => {
                                                     e.stopPropagation();
@@ -668,7 +666,7 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                                                     }
                                                 }}
                                             >
-                                                <span className="font-semibold block text-[10px]">
+                                                <span className="font-medium block text-[11px]">
                                                     {msg.quoted.fromMe ? t("you") : (msg.quoted.pushName || msg.quoted.senderJid?.split('@')[0] || "Contact")}
                                                 </span>
                                                 <span className="line-clamp-2 block break-all text-xs">
@@ -680,23 +678,23 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                                         {msg.type === 'IMAGE' && msg.mediaUrl && (
                                             <div className="relative group/media">
                                                 <LazyMedia src={msg.mediaUrl} alt="Image" />
-                                                <Button size="icon" variant="secondary" className="absolute top-2 right-2 h-8 w-8 rounded-full opacity-0 group-hover/media:opacity-100 transition-opacity bg-background/80 backdrop-blur-sm"
-                                                    onClick={() => handleDownload(msg.mediaUrl!, `IMAGE-${msg.keyId}.jpg`)}><Download className="h-4 w-4" /></Button>
+                                                <Button size="icon" variant="secondary" className="absolute top-2 right-2 h-9 w-9 rounded-md opacity-0 group-hover/media:opacity-100 focus-visible:opacity-100 transition-opacity bg-background border border-border shadow-none"
+                                                    aria-label="Download image" onClick={() => handleDownload(msg.mediaUrl!, `IMAGE-${msg.keyId}.jpg`)}><Download className="h-4 w-4" /></Button>
                                             </div>
                                         )}
                                         {/* VIDEO */}
                                         {msg.type === 'VIDEO' && msg.mediaUrl && (
                                             <div className="relative group/media">
                                                 <LazyVideo src={msg.mediaUrl} />
-                                                <Button size="icon" variant="secondary" className="absolute top-2 right-2 h-8 w-8 rounded-full opacity-0 group-hover/media:opacity-100 transition-opacity bg-background/80 backdrop-blur-sm z-10"
-                                                    onClick={() => handleDownload(msg.mediaUrl!, `VIDEO-${msg.keyId}.mp4`)}><Download className="h-4 w-4" /></Button>
+                                                <Button size="icon" variant="secondary" className="absolute top-2 right-2 h-9 w-9 rounded-md opacity-0 group-hover/media:opacity-100 focus-visible:opacity-100 transition-opacity bg-background border border-border shadow-none z-10"
+                                                    aria-label="Download video" onClick={() => handleDownload(msg.mediaUrl!, `VIDEO-${msg.keyId}.mp4`)}><Download className="h-4 w-4" /></Button>
                                             </div>
                                         )}
                                         {/* AUDIO */}
                                         {msg.type === 'AUDIO' && msg.mediaUrl && (
                                             <div className="flex items-center gap-2 mb-1.5">
-                                                <audio src={msg.mediaUrl} controls className="h-8 max-w-[200px]" preload="none" />
-                                                <Button size="icon" variant="ghost" className="h-8 w-8 rounded-full" onClick={() => handleDownload(msg.mediaUrl!, `AUDIO-${msg.keyId}.mp3`)}><Download className="h-3.5 w-3.5" /></Button>
+                                                <audio src={msg.mediaUrl} controls className="h-9 max-w-[200px]" preload="none" />
+                                                <Button size="icon" variant="ghost" aria-label="Download audio" className="h-9 w-9 rounded-md shadow-none" onClick={() => handleDownload(msg.mediaUrl!, `AUDIO-${msg.keyId}.mp3`)}><Download className="h-3.5 w-3.5" /></Button>
                                             </div>
                                         )}
                                         {/* STICKER */}
@@ -706,30 +704,30 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                                                 <div className="relative group/media mb-1">
                                                     <img src={msg.mediaUrl} alt="Sticker" className="max-h-32 sm:max-h-40 object-contain rounded-lg" loading="lazy" />
                                                     {sound?.audioUrl && <SoundStickerAudio src={sound.audioUrl} />}
-                                                    <Button size="icon" variant="secondary" className="absolute -top-1 -right-1 h-6 w-6 rounded-full opacity-100 md:opacity-0 md:group-hover/media:opacity-100 transition-opacity bg-background/80 backdrop-blur-sm"
+                                                    <Button size="icon" variant="secondary" className="absolute -top-1 -right-1 h-8 w-8 rounded-md opacity-100 md:opacity-0 md:group-hover/media:opacity-100 transition-opacity bg-background border border-border shadow-none"
                                                         aria-label="Download sticker"
-                                                        onClick={() => handleDownload(msg.mediaUrl!, `STICKER-${msg.keyId}.webp`)}><Download className="h-3 w-3" /></Button>
+                                                        onClick={() => handleDownload(msg.mediaUrl!, `STICKER-${msg.keyId}.webp`)}><Download className="h-3.5 w-3.5" /></Button>
                                                 </div>
                                             );
                                         })()}
                                         {/* DOCUMENT */}
                                         {msg.type !== 'TEXT' && msg.type !== 'IMAGE' && msg.type !== 'STICKER' && msg.type !== 'VIDEO' && msg.type !== 'AUDIO' && (
-                                            <div className={cn("flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg mb-1", msg.fromMe ? "bg-white/15" : "bg-muted/50")}>
+                                            <div className={cn("flex items-center justify-between gap-2 py-1.5 px-2 rounded-sm mb-1", msg.fromMe ? "bg-background/60" : "bg-muted")}>
                                                 <div className="flex items-center gap-2 truncate min-w-0">
                                                     <FileText className="h-3.5 w-3.5 shrink-0" />
                                                     <span className="text-xs font-medium truncate">{msg.type} Message</span>
                                                 </div>
-                                                {msg.mediaUrl && <Button size="icon" variant="ghost" className="h-7 w-7 rounded-full shrink-0" onClick={() => handleDownload(msg.mediaUrl!, `${msg.type}-${msg.keyId}`)}><Download className="h-3.5 w-3.5" /></Button>}
+                                                {msg.mediaUrl && <Button size="icon" variant="ghost" aria-label="Download file" className="h-8 w-8 rounded-md shrink-0 shadow-none" onClick={() => handleDownload(msg.mediaUrl!, `${msg.type}-${msg.keyId}`)}><Download className="h-3.5 w-3.5" /></Button>}
                                             </div>
                                         )}
                                         {/* Interactive Response Badge */}
                                         {(msg.content?.includes("[Interactive Response]") || msg.content?.includes("[Button Response]") || msg.content?.includes("[List Response]") || msg.content?.includes("[Button Reply]")) && (
                                             <div className="mb-1">
                                                 <span className={cn(
-                                                    "inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full",
-                                                    msg.fromMe ? "bg-white/20 text-primary-foreground" : "bg-primary/10 text-primary border border-primary/20"
+                                                    "inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded-sm border",
+                                                    msg.fromMe ? "bg-background/60 border-border text-muted-foreground" : "bg-muted border-border text-muted-foreground"
                                                 )}>
-                                                    <Sparkles className="h-2.5 w-2.5" /> {t("buttonClicked")}
+                                                    <MousePointerClick className="h-3 w-3" /> {t("buttonClicked")}
                                                 </span>
                                             </div>
                                         )}
@@ -737,7 +735,7 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                                         {!parseSoundStickerContent(msg.content) && (
                                             <div className="flex items-end gap-2">
                                                 <span className="flex-1 text-sm break-all whitespace-pre-wrap">{formatMessageContent(msg.content)}</span>
-                                                <span className={cn("text-[9px] shrink-0 leading-none", msg.fromMe ? "text-primary-foreground/60" : "text-muted-foreground")}>
+                                                <span className={cn("text-[10px] font-mono tnum shrink-0 leading-none", "text-muted-foreground")}>
                                                     {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                 </span>
                                             </div>
@@ -746,8 +744,8 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                                     {/* Reply button: other msg on right */}
                                     {!msg.fromMe && (
                                         <button onClick={() => { setReplyingTo(msg); scrollToBottom(true); }}
-                                            className="hidden sm:flex self-center p-1.5 text-muted-foreground/40 hover:text-amber-500 hover:bg-amber-500/10 rounded-lg transition-all opacity-0 group-hover:opacity-100 cursor-pointer shrink-0"
-                                            title={t("reply")}>
+                                            className="hidden sm:flex self-center h-8 w-8 items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer shrink-0"
+                                            title={t("reply")} aria-label={t("reply")}>
                                             <CornerUpLeft className="h-3.5 w-3.5" />
                                         </button>
                                     )}
@@ -762,28 +760,28 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
             {/* New message badge */}
             {newMsgBadge && (
                 <button onClick={() => { scrollToBottom(true); setNewMsgBadge(false); }}
-                    className="absolute bottom-24 right-3 sm:bottom-[90px] sm:right-6 z-20 flex items-center gap-2 rounded-full bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground shadow-lg hover:bg-primary/90 transition-all animate-bounce">
+                    className="absolute bottom-24 right-3 sm:bottom-[90px] sm:right-6 z-20 flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors shadow-none">
                     <ArrowDown className="h-4 w-4" /> {t("newMessagesBadge")}
                 </button>
             )}
 
             {/* Input */}
-            <div className="shrink-0 px-2 sm:px-3 pt-2 pb-safe bg-background/85 backdrop-blur-sm border-t border-border/40">
+            <div className="shrink-0 px-2 sm:px-3 pt-2 pb-safe bg-background border-t border-border">
                 <div className="flex items-center gap-1.5 sm:gap-2 max-w-3xl mx-auto">
                     <input type="file" ref={fileInputRef} className="hidden" onChange={handleFileUpload} />
                     <Popover>
                         <PopoverTrigger asChild>
-                            <Button variant="ghost" size="icon" aria-label="Attach" className="h-9 w-9 rounded-full shrink-0 text-muted-foreground hover:text-foreground"><Paperclip className="h-4.5 w-4.5" /></Button>
+                            <Button variant="ghost" size="icon" aria-label="Attach" className="h-11 w-11 sm:h-10 sm:w-10 rounded-md shrink-0 text-muted-foreground hover:text-foreground shadow-none"><Paperclip className="h-4.5 w-4.5" /></Button>
                         </PopoverTrigger>
                         <PopoverContent className="w-48 p-1.5" side="top" align="start">
                             <div className="flex flex-col gap-0.5">
-                                <Button variant="ghost" size="sm" className="justify-start gap-2 h-8 text-xs" onClick={() => triggerUpload('image')}><ImageIcon className="h-3.5 w-3.5 text-blue-500" /> {t("image")}</Button>
-                                <Button variant="ghost" size="sm" className="justify-start gap-2 h-8 text-xs" onClick={() => triggerUpload('video')}><Video className="h-3.5 w-3.5 text-purple-500" /> {t("video")}</Button>
-                                <Button variant="ghost" size="sm" className="justify-start gap-2 h-8 text-xs" onClick={() => triggerUpload('audio')}><Music className="h-3.5 w-3.5 text-orange-500" /> {t("audio")}</Button>
-                                <Button variant="ghost" size="sm" className="justify-start gap-2 h-8 text-xs" onClick={() => triggerUpload('document')}><FileText className="h-3.5 w-3.5 text-emerald-500" /> {t("document")}</Button>
-                                <div className="my-1 border-t border-border/30" />
-                                <Button variant="ghost" size="sm" className="justify-start gap-2 h-8 text-xs text-amber-600 dark:text-amber-400 hover:text-amber-500 hover:bg-amber-500/10 font-medium" onClick={() => setInteractiveDialogOpen(true)}>
-                                    <Sparkles className="h-3.5 w-3.5 text-amber-500" /> {t("interactiveAndTest")}
+                                <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-xs shadow-none" onClick={() => triggerUpload('image')}><ImageIcon className="h-3.5 w-3.5 text-muted-foreground" /> {t("image")}</Button>
+                                <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-xs shadow-none" onClick={() => triggerUpload('video')}><Video className="h-3.5 w-3.5 text-muted-foreground" /> {t("video")}</Button>
+                                <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-xs shadow-none" onClick={() => triggerUpload('audio')}><Music className="h-3.5 w-3.5 text-muted-foreground" /> {t("audio")}</Button>
+                                <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-xs shadow-none" onClick={() => triggerUpload('document')}><FileText className="h-3.5 w-3.5 text-muted-foreground" /> {t("document")}</Button>
+                                <div className="my-1 border-t border-border" />
+                                <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-xs shadow-none" onClick={() => setInteractiveDialogOpen(true)}>
+                                    <MousePointerClick className="h-3.5 w-3.5 text-muted-foreground" /> {t("interactiveAndTest")}
                                 </Button>
                             </div>
                         </PopoverContent>
@@ -793,32 +791,32 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                         variant="ghost"
                         size="icon"
                         aria-label={t("interactiveTitle")}
-                        className="hidden sm:inline-flex h-9 w-9 rounded-full shrink-0 text-amber-500/80 hover:text-amber-500 hover:bg-amber-500/10"
+                        className="hidden sm:inline-flex h-10 w-10 rounded-md shrink-0 text-muted-foreground hover:text-foreground shadow-none"
                         title={t("interactiveTitle")}
                         onClick={() => setInteractiveDialogOpen(true)}
                     >
-                        <Sparkles className="h-4.5 w-4.5" />
+                        <MousePointerClick className="h-4.5 w-4.5" />
                     </Button>
 
                     <div className="flex-1">
                         {/* Reply preview bar */}
                         {replyingTo && (
-                            <div className="mb-2 flex items-start gap-2 px-2 py-1.5 rounded-lg bg-muted/50 border-l-2 border-amber-500 text-xs animate-in slide-in-from-bottom-1 overflow-hidden">
+                            <div className="mb-2 flex items-start gap-2 px-2 py-1.5 rounded-sm bg-muted border-l-2 border-primary text-xs overflow-hidden">
                                 <div className="flex-1 min-w-0 overflow-hidden">
-                                    <span className="font-semibold text-amber-500 block text-[10px]">{t("replyingTo", { name: replyingTo.fromMe ? t("you") : (replyingTo.pushName || jid.split('@')[0]) })}</span>
+                                    <span className="font-medium text-foreground block text-[11px]">{t("replyingTo", { name: replyingTo.fromMe ? t("you") : (replyingTo.pushName || jid.split('@')[0]) })}</span>
                                     <span className="text-muted-foreground truncate block w-full">{replyingTo.content || `[${replyingTo.type}]`}</span>
                                 </div>
-                                <button onClick={() => setReplyingTo(null)} className="p-0.5 text-muted-foreground hover:text-foreground shrink-0"><X className="h-3 w-3" /></button>
+                                <button type="button" aria-label={tCommon("clear")} onClick={() => setReplyingTo(null)} className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-background shrink-0"><X className="h-3.5 w-3.5" /></button>
                             </div>
                         )}
-                        <div className="flex items-end gap-2 p-1 rounded-2xl border border-border/30 bg-background">
+                        <div className="flex items-end gap-2 p-1 rounded-md border border-input bg-background focus-within:border-ring transition-colors">
                             <textarea ref={inputRef} value={input} onChange={(e) => { setInput(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 120) + "px"; }}
                                 onKeyDown={handleKeyDown} placeholder={t("typePlaceholder")} rows={1} style={{ minHeight: "36px", maxHeight: "120px" }}
-                                className="flex-1 resize-none bg-transparent px-2 py-1.5 text-base sm:text-sm text-foreground placeholder-muted-foreground focus:outline-none leading-normal" />
+                                className="flex-1 resize-none bg-transparent px-2 py-2 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none leading-normal" />
                         </div>
                     </div>
 
-                    <Button onClick={handleSend} disabled={!input.trim()} size="icon" aria-label={tCommon("send")} className="h-9 w-9 sm:h-10 sm:w-10 rounded-full shrink-0"><Send className="h-4 w-4" /></Button>
+                    <Button onClick={handleSend} disabled={!input.trim()} size="icon" aria-label={tCommon("send")} className="h-11 w-11 sm:h-10 sm:w-10 rounded-md shrink-0 shadow-none"><Send className="h-4 w-4" /></Button>
                 </div>
             </div>
 
@@ -836,10 +834,10 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
 
             {/* Media Send Confirmation Dialog */}
             <Dialog open={!!pendingMedia} onOpenChange={(open) => { if (!open) closeMediaConfirm(); }}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-w-md rounded-xl">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-base">
-                            <Paperclip className="h-4.5 w-4.5 text-primary" />
+                            <Paperclip className="h-4.5 w-4.5 text-muted-foreground" />
                             Kirim File ke {displayName}
                         </DialogTitle>
                     </DialogHeader>
@@ -848,24 +846,24 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                         <div className="space-y-4 py-2">
                             {/* Preview */}
                             {pendingMedia.type === "image" && pendingMedia.previewUrl && (
-                                <div className="max-h-60 overflow-hidden rounded-lg border bg-black/5 flex items-center justify-center">
+                                <div className="max-h-60 overflow-hidden rounded-lg border border-border bg-muted flex items-center justify-center">
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img src={pendingMedia.previewUrl} alt="Preview" className="max-h-60 object-contain rounded-lg" />
                                 </div>
                             )}
                             {pendingMedia.type === "video" && pendingMedia.previewUrl && (
-                                <div className="max-h-60 overflow-hidden rounded-lg border bg-black flex items-center justify-center">
+                                <div className="max-h-60 overflow-hidden rounded-lg border border-border bg-muted flex items-center justify-center">
                                     <video src={pendingMedia.previewUrl} controls className="max-h-60 rounded-lg" />
                                 </div>
                             )}
                             {pendingMedia.type === "audio" && pendingMedia.previewUrl && (
-                                <div className="p-3 bg-muted/40 rounded-lg border">
+                                <div className="p-3 bg-muted rounded-lg border border-border">
                                     <audio src={pendingMedia.previewUrl} controls className="w-full" />
                                 </div>
                             )}
                             {pendingMedia.type === "document" && (
-                                <div className="flex items-center gap-3 p-3 bg-muted/40 rounded-lg border">
-                                    <FileText className="h-8 w-8 text-blue-500 shrink-0" />
+                                <div className="flex items-center gap-3 p-3 bg-muted rounded-lg border border-border">
+                                    <FileText className="h-8 w-8 text-muted-foreground shrink-0" />
                                     <div className="min-w-0 flex-1">
                                         <p className="text-sm font-semibold truncate">{pendingMedia.file.name}</p>
                                         <p className="text-xs text-muted-foreground">
@@ -908,7 +906,7 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                         <Button variant="outline" size="sm" onClick={closeMediaConfirm} disabled={sendingMedia}>
                             {tCommon("cancel")}
                         </Button>
-                        <Button size="sm" onClick={confirmAndSendMedia} disabled={sendingMedia} className="gap-1.5">
+                        <Button size="sm" onClick={confirmAndSendMedia} disabled={sendingMedia} className="gap-1.5 shadow-none">
                             {sendingMedia ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                             {sendingMedia ? "Mengirim..." : "Kirim File"}
                         </Button>

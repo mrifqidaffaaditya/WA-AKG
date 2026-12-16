@@ -72,6 +72,9 @@ model Session {
   webhooks    Webhook[]
   botConfig   BotConfig?
   sessionAccesses SessionAccess[]
+
+  @@index([userId, createdAt])
+  @@index([status])
 }
 
 model Contact {
@@ -92,6 +95,7 @@ model Contact {
   messages    Message[]
 
   @@unique([sessionId, jid])
+  @@index([sessionId, name])
 }
 
 model Message {
@@ -145,6 +149,7 @@ model Group {
   session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@unique([sessionId, jid])
+  @@index([sessionId, subject])
 }
 
 model AutoReply {
@@ -160,6 +165,8 @@ model AutoReply {
   createdAt   DateTime @default(now())
 
   session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, keyword])
 }
 
 model Story {
@@ -189,6 +196,9 @@ model ScheduledMessage {
   createdAt   DateTime @default(now())
 
   session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, status])
+  @@index([sessionId, sendAt])
 }
 
 // Store for Baileys MultiFileAuthState (in DB)
@@ -238,6 +248,7 @@ model WebhookLog {
 
   @@index([webhookId])
   @@index([webhookId, createdAt])
+  @@index([webhookId, status])
 }
 
 enum AccessMode {
@@ -314,6 +325,7 @@ model Label {
   
   @@unique([sessionId, name]) // Unique label name per session
   @@index([sessionId])
+  @@index([sessionId, createdAt])
 }
 
 // Many-to-many relationship between chats and labels
@@ -342,6 +354,9 @@ model Notification {
   createdAt DateTime @default(now())
 
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, read])
 }
 
 // Shared session access — allows session owners to grant access to other users
@@ -381,6 +396,7 @@ model BroadcastLog {
 
   @@index([sessionId])
   @@index([sessionId, startedAt])
+  @@index([sessionId, status])
 }
 
 model BroadcastRecipient {
@@ -394,6 +410,7 @@ model BroadcastRecipient {
   broadcastLog    BroadcastLog @relation(fields: [broadcastLogId], references: [id], onDelete: Cascade)
 
   @@index([broadcastLogId])
+  @@index([broadcastLogId, status])
 }
 
 // Saved broadcast templates / presets
@@ -413,4 +430,5 @@ model BroadcastTemplate {
 
   @@index([userId])
   @@index([sessionId])
+  @@index([sessionId, createdAt])
 }

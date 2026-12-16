@@ -23,8 +23,8 @@ export default async function DashboardLayout({
     const registrationEnabled = systemConfig?.enableRegistration ?? true;
 
     return (
+        <SocketProvider>
         <SessionProvider>
-            <SocketProvider>
             <SidebarProvider>
                 <UpdateChecker />
                 <RegistrationWarning
@@ -32,12 +32,6 @@ export default async function DashboardLayout({
                     registrationEnabled={registrationEnabled}
                 />
                 <div className="flex h-dvh bg-background relative overflow-hidden" suppressHydrationWarning={true}>
-                    {/* Subtle ambient background */}
-                    <div className="absolute inset-0 overflow-hidden pointer-events-none z-0" suppressHydrationWarning={true}>
-                        <div className="absolute -top-[20%] -left-[10%] w-[35rem] h-[35rem] bg-primary/[0.03] rounded-full blur-[100px]" />
-                        <div className="absolute -bottom-[20%] -right-[10%] w-[25rem] h-[25rem] bg-blue-500/[0.03] rounded-full blur-[80px]" />
-                    </div>
-
                     {/* Sidebar */}
                     <SidebarShell
                         appName={appName}
@@ -56,7 +50,7 @@ export default async function DashboardLayout({
                     <Toaster />
                 </div>
             </SidebarProvider>
-            </SocketProvider>
         </SessionProvider>
+        </SocketProvider>
     );
 }

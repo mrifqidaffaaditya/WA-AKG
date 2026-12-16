@@ -1,5 +1,6 @@
 import { NextResponse, NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
 import { z } from "zod";
 
@@ -29,22 +30,44 @@ export async function GET(
             return NextResponse.json({ status: false, message: "Forbidden", error: "Forbidden" }, { status: 403 });
         }
 
+        const { searchParams } = new URL(request.url);
+        const q = searchParams.get("q")?.trim();
+        const type = searchParams.get("type")?.trim();
+        const limitParam = searchParams.get("limit");
+        const limit = limitParam ? Math.min(parseInt(limitParam) || 20, 100) : undefined;
+        const offset = Math.max(parseInt(searchParams.get("offset") || "0") || 0, 0);
+
         // Return templates created for this session, this user, or global
-        const templates = await prisma.broadcastTemplate.findMany({
-            where: {
-                OR: [
-                    { sessionId },
-                    { sessionId: null, userId: user.id },
-                    { sessionId: null, userId: null }
-                ]
-            },
-            orderBy: { createdAt: "desc" }
-        });
+        const where: Prisma.BroadcastTemplateWhereInput = {
+            OR: [
+                { sessionId },
+                { sessionId: null, userId: user.id },
+                { sessionId: null, userId: null }
+            ]
+        };
+        if (type && type !== "all") where.type = type;
+        if (q) {
+            where.AND = [
+                { OR: [{ name: { contains: q } }, { message: { contains: q } }] }
+            ];
+        }
+
+        const [templates, total] = await Promise.all([
+            prisma.broadcastTemplate.findMany({
+                where,
+                orderBy: { createdAt: "desc" },
+                ...(limit ? { take: limit, skip: offset } : {})
+            }),
+            prisma.broadcastTemplate.count({ where })
+        ]);
 
         return NextResponse.json({
             status: true,
             message: "Templates fetched successfully",
-            data: templates
+            data: templates,
+            total,
+            limit: limit ?? null,
+            offset
         });
     } catch (e: any) {
         console.error("Fetch templates error:", e);

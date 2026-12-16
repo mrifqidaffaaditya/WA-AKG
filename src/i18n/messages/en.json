@@ -45,7 +45,18 @@
     "next": "Next",
     "unknown": "Unknown",
     "deleted": "Deleted successfully",
-    "sortBy": "Sort by"
+    "sortBy": "Sort by",
+    "resetFilters": "Reset filters",
+    "noResults": "No results for this search or filter.",
+    "pageOf": "Page {page} of {totalPages}",
+    "totalResults": "Total {count} items",
+    "loadFailed": "Failed to load data.",
+    "retry": "Try again",
+    "loadMore": "Load more",
+    "sortNameAsc": "Name A-Z",
+    "sortNameDesc": "Name Z-A",
+    "sortNewest": "Newest",
+    "sortOldest": "Oldest"
   },
   "language": {
     "label": "Language",
@@ -135,7 +146,16 @@
     "markAsReadTitle": "Mark as read",
     "deleteTitle": "Delete",
     "toastDeleteFailed": "Failed to delete",
-    "summaryShowing": "Showing {current} of {total, plural, =1 {1 notification} other {# notifications}}"
+    "summaryShowing": "Showing {current} of {total, plural, =1 {1 notification} other {# notifications}}",
+    "searchPlaceholder": "Search notifications...",
+    "filterType": "Type",
+    "allTypes": "All types",
+    "historyTitle": "Sent history",
+    "historyDescription": "Notifications delivered to users, newest first.",
+    "historyHint": "One row per recipient.",
+    "historyForbidden": "Only superadmin can view sent history.",
+    "historyEmpty": "No notifications sent yet.",
+    "colRecipient": "Recipient"
   },
   "auth": {
     "email": "Email",
@@ -242,7 +262,9 @@
       "placeholder": "Select Session",
       "loading": "Loading...",
       "noConnected": "No connected sessions found.",
-      "refresh": "Refresh Sessions"
+      "refresh": "Refresh Sessions",
+      "sheetTitle": "Choose session",
+      "searchPlaceholder": "Search session name or ID"
     },
     "detail": {
       "back": "Back to Sessions",
@@ -579,7 +601,8 @@
     "subjectLabel": "Group Subject",
     "subjectPlaceholder": "e.g. Project Discussion",
     "noGroupsMatching": "No groups found matching criteria.",
-    "noSessionSelected": "No session selected."
+    "noSessionSelected": "No session selected.",
+    "totalGroups": "Total: {total} groups"
   },
   "labels": {
     "title": "Labels",
@@ -605,7 +628,11 @@
     "searchContactsPlaceholder": "Search contacts...",
     "assigned": "Assigned",
     "remove": "Remove",
-    "deleteConfirmDescriptionWithName": "This will permanently delete the {name} label and remove it from all assigned chats."
+    "deleteConfirmDescriptionWithName": "This will permanently delete the {name} label and remove it from all assigned chats.",
+    "searchPlaceholder": "Search labels...",
+    "nameRequired": "Label name is required",
+    "totalLabels": "Total: {total} labels",
+    "sortChatsDesc": "Most chats"
   },
   "autoreply": {
     "title": "Auto Reply",
@@ -655,7 +682,21 @@
     "mediaDocument": "Document",
     "includesMedia": "Includes Media Attachment",
     "deleteConfirmDescriptionWithName": "Are you sure you want to delete the auto-reply for keyword {keyword}? This action cannot be undone.",
-    "updatedSuccess": "Auto-reply rule updated"
+    "updatedSuccess": "Auto-reply rule updated",
+    "searchPlaceholder": "Search keyword or reply",
+    "filterMatch": "Match",
+    "filterTrigger": "Applies to",
+    "filterAll": "All",
+    "resetFilters": "Reset filter",
+    "sortNewest": "Newest first",
+    "sortOldest": "Oldest first",
+    "sortKeyword": "Keyword A-Z",
+    "noResults": "No rules match this filter",
+    "noResultsDesc": "Change the search or reset the filter to see other rules.",
+    "resultCount": "{total} rules",
+    "pageRange": "{from}-{to} of {total}",
+    "pageOf": "Page {page} of {pages}",
+    "mediaOnly": "[Media only]"
   },
   "botSettings": {
     "title": "Bot Settings",
@@ -732,7 +773,7 @@
     "antiBanTitle": "Anti-Ban Protection (Beta)",
     "antiBanDesc": "Prevent your WhatsApp number from being detected as spam or banned by adding intelligent random delays between outgoing messages. This applies to all actions: bot replies, auto-replies, broadcasts, scheduled messages, and API calls for this session.",
     "antiSpamDelayLabel": "Enable Anti-Spam Delay",
-    "antiSpamDelayDesc": "When enabled, messages will be queued and sent with a random delay if the rate limit is reached. Messages are never rejected — only delayed.",
+    "antiSpamDelayDesc": "When enabled, messages are queued and sent with a random delay if the rate limit is reached. Messages are never rejected, only delayed.",
     "howItWorksTitle": "💡 How it works",
     "howItWorksDesc": "The system tracks how many messages this session sends within a time window. If the number of messages exceeds the threshold within the time window, each subsequent message will be delayed by a random amount between Min and Max delay. Once the time window resets (old messages expire), messages go back to normal speed.",
     "thresholdLabel": "Messages Threshold",
@@ -781,7 +822,9 @@
     "storageDesc": "Mounted filesystems and current space usage.",
     "noDiskInfo": "No disk information available",
     "heap": "Heap",
-    "uptimeLabel": "Uptime"
+    "uptimeLabel": "Uptime",
+    "historyTitle": "Recent samples",
+    "historyHint": "Last {count} polls, 3s interval"
   },
   "settings": {
     "title": "System Settings",
@@ -848,7 +891,10 @@
     "unauthorizedSuperAdmin": "Unauthorized. Only Super Admin can view users.",
     "userUpdated": "User updated",
     "userCreated": "User created",
-    "userDeleted": "User deleted"
+    "userDeleted": "User deleted",
+    "searchPlaceholder": "Search name or email...",
+    "allRoles": "All roles",
+    "totalUsers": "Total: {total} users"
   },
   "webhooks": {
     "title": "Webhooks & API",
@@ -931,7 +977,7 @@
     },
     "logs": {
       "dialogTitle": "Webhook Delivery Logs",
-      "dialogDesc": "{name} — Monitor event payloads, server response headers, and latency.",
+      "dialogDesc": "{name}: monitor event payloads, server response headers, and latency.",
       "loading": "Loading logs...",
       "empty": "No delivery logs yet",
       "emptyDesc": "Logs will appear here as soon as webhooks are dispatched or when you click \"Test\".",
@@ -952,8 +998,21 @@
       "copiedHeaders": "Headers copied",
       "noResponse": "No response body returned from server.",
       "noLogSelected": "No Log Selected",
-      "noLogSelectedDesc": "Select a webhook attempt from the sidebar to inspect detailed metadata and payloads."
-    }
+      "noLogSelectedDesc": "Select a webhook attempt from the sidebar to inspect detailed metadata and payloads.",
+      "searchPlaceholder": "Search payload or URL",
+      "filterAll": "All",
+      "filterSuccess": "Success",
+      "filterFailed": "Failed",
+      "noMatches": "No logs match your filters",
+      "resetFilters": "Reset filters"
+    },
+    "searchPlaceholder": "Search webhook name or URL",
+    "filterAll": "All",
+    "filterActive": "Active",
+    "filterInactive": "Inactive",
+    "resetFilters": "Reset filters",
+    "noMatches": "No webhooks match your filters",
+    "loadFailed": "Could not load webhooks. Check the server log and try again."
   },
   "sticker": {
     "title": "Sticker Maker",
@@ -1032,7 +1091,15 @@
     "toastDeleted": "Deleted {count} file(s)",
     "toastDeleteFailedPartial": "Failed to delete {count} file(s)",
     "toastDeleteFailed": "Failed to delete files",
-    "toastLoadFailed": "Failed to load media files"
+    "toastLoadFailed": "Failed to load media files",
+    "sortLabel": "Sort by",
+    "sortNewest": "Newest first",
+    "sortOldest": "Oldest first",
+    "sortLargest": "Largest first",
+    "sortSmallest": "Smallest first",
+    "sortName": "Name (A-Z)",
+    "resetFilters": "Reset filters",
+    "showing": "Showing {from}-{to} of {total}"
   },
   "scheduler": {
     "title": "Scheduler",
@@ -1128,7 +1195,21 @@
     "toastUpdateFailed": "Failed to update schedule",
     "toastDeleted": "Schedule deleted",
     "toastDeleteFailed": "Failed to delete schedule",
-    "toastError": "An error occurred"
+    "toastError": "An error occurred",
+    "filterAll": "All",
+    "filterType": "Type",
+    "filterStatus": "Status",
+    "resetFilters": "Reset filter",
+    "sortNearest": "Nearest first",
+    "sortFurthest": "Furthest first",
+    "resultCount": "{total} schedules",
+    "pageRange": "{from}-{to} of {total}",
+    "pageOf": "Page {page} of {pages}",
+    "noResults": "No schedules match this filter",
+    "noResultsDesc": "Change the search or reset the filter to see other schedules.",
+    "noPendingDesc": "Scheduled messages waiting to be sent will appear here.",
+    "noHistoryDesc": "Messages that were sent or failed will appear here.",
+    "pendingBadge": "Pending"
   },
   "profile": {
     "title": "WhatsApp Profile",
@@ -1212,6 +1293,11 @@
     "statTotal": "Total Endpoints",
     "statCategories": "Categories",
     "statPost": "POST Endpoints",
-    "statGet": "GET Endpoints"
+    "statGet": "GET Endpoints",
+    "resetFilters": "Reset filters",
+    "copyPath": "Copy path",
+    "copiedPath": "Endpoint copied",
+    "showing": "{from}-{to} of {total} endpoints",
+    "methodAll": "All methods"
   }
 }

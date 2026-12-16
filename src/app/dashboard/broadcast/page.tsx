@@ -1,14 +1,13 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { Progress } from "@/components/ui/progress";
-import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import {
@@ -21,20 +20,13 @@ import {
 import {
     RefreshCw,
     Send,
-    CheckCircle2,
-    XCircle,
-    Radio,
-    Clock,
-    AlertTriangle,
     History,
     Eye,
-    Calendar,
     FileText,
     Image as ImageIcon,
     Video as VideoIcon,
     Music,
     Paperclip,
-    Sparkles,
     BookmarkPlus,
     Plus,
     Trash2,
@@ -48,7 +40,11 @@ import {
     Download,
     Check,
     Table,
-    Info
+    Search,
+    ChevronLeft,
+    ChevronRight,
+    RotateCcw,
+    MousePointerClick
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/components/dashboard/session-provider";
@@ -110,6 +106,9 @@ interface BroadcastLog {
     completedAt: string | null;
     _count?: { recipients: number };
     recipients?: BroadcastRecipient[];
+    recipientsTotal?: number;
+    recipientsLimit?: number;
+    recipientsOffset?: number;
 }
 
 interface BroadcastTemplate {
@@ -124,6 +123,77 @@ interface BroadcastTemplate {
     interactiveData?: any;
     createdAt: string;
     updatedAt: string;
+}
+
+const HISTORY_PAGE_SIZE = 20;
+const TEMPLATE_PAGE_SIZE = 12;
+const DETAIL_PAGE_SIZE = 25;
+
+const TYPE_LABELS: Record<string, string> = {
+    text: "teks",
+    image: "gambar",
+    video: "video",
+    audio: "audio",
+    document: "dokumen",
+    interactive: "interaktif",
+};
+
+function Chip({ children, className = "" }: { children: ReactNode; className?: string }) {
+    return (
+        <span className={`inline-flex shrink-0 items-center gap-1 rounded-sm border border-border px-1.5 py-0.5 text-[11px] leading-none text-muted-foreground ${className}`}>
+            {children}
+        </span>
+    );
+}
+
+function Pager({
+    offset,
+    limit,
+    total,
+    onPrev,
+    onNext,
+    prevLabel,
+    nextLabel,
+}: {
+    offset: number;
+    limit: number;
+    total: number;
+    onPrev: () => void;
+    onNext: () => void;
+    prevLabel: string;
+    nextLabel: string;
+}) {
+    const from = total === 0 ? 0 : offset + 1;
+    const to = Math.min(offset + limit, total);
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
+            <span className="font-mono tnum">{from}-{to} / {total}</span>
+            <div className="flex items-center gap-2">
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={onPrev}
+                    disabled={offset <= 0}
+                    className="h-11 gap-1 px-3 text-xs shadow-none sm:h-9"
+                >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    {prevLabel}
+                </Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={onNext}
+                    disabled={offset + limit >= total}
+                    className="h-11 gap-1 px-3 text-xs shadow-none sm:h-9"
+                >
+                    {nextLabel}
+                    <ChevronRight className="h-3.5 w-3.5" />
+                </Button>
+            </div>
+        </div>
+    );
 }
 
 export default function BroadcastPage() {
@@ -166,6 +236,12 @@ export default function BroadcastPage() {
     const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
     const [templateName, setTemplateName] = useState("");
     const [savingTemplate, setSavingTemplate] = useState(false);
+    // Templates list query (server-side)
+    const [templateQuery, setTemplateQuery] = useState("");
+    const [templateType, setTemplateType] = useState("all");
+    const [templateOffset, setTemplateOffset] = useState(0);
+    const [templateTotal, setTemplateTotal] = useState(0);
+    const [templateSearch, setTemplateSearch] = useState("");
 
     // History
     const [history, setHistory] = useState<BroadcastLog[]>([]);
@@ -173,6 +249,19 @@ export default function BroadcastPage() {
     const [selectedLog, setSelectedLog] = useState<BroadcastLog | null>(null);
     const [detailOpen, setDetailOpen] = useState(false);
     const [detailLoading, setDetailLoading] = useState(false);
+    // History list query (server-side)
+    const [historyQuery, setHistoryQuery] = useState("");
+    const [historyStatus, setHistoryStatus] = useState("all");
+    const [historyType, setHistoryType] = useState("all");
+    const [historyOffset, setHistoryOffset] = useState(0);
+    const [historyTotal, setHistoryTotal] = useState(0);
+    const [historySearch, setHistorySearch] = useState("");
+    // Detail recipients query (server-side)
+    const [detailQuery, setDetailQuery] = useState("");
+    const [detailStatus, setDetailStatus] = useState("all");
+    const [detailOffset, setDetailOffset] = useState(0);
+    const [detailTotal, setDetailTotal] = useState(0);
+    const [detailSearch, setDetailSearch] = useState("");
 
     // Recipient Import Modal State
     const [importDialogOpen, setImportDialogOpen] = useState(false);
@@ -210,7 +299,7 @@ export default function BroadcastPage() {
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
-        toast.success(t("downloadTemplate") + " OK");
+        toast.success(t("downloadTemplate"));
     };
 
     const handleCopyTemplate = () => {
@@ -292,39 +381,68 @@ export default function BroadcastPage() {
         };
     }, [sessionId, socket, joinSession, t]);
 
-    // Fetch history
+    // Debounced searches (250ms) so lists filter on the server, not per keystroke
+    useEffect(() => {
+        const id = setTimeout(() => setHistorySearch(historyQuery.trim()), 250);
+        return () => clearTimeout(id);
+    }, [historyQuery]);
+
+    useEffect(() => {
+        const id = setTimeout(() => setTemplateSearch(templateQuery.trim()), 250);
+        return () => clearTimeout(id);
+    }, [templateQuery]);
+
+    useEffect(() => {
+        const id = setTimeout(() => setDetailSearch(detailQuery.trim()), 250);
+        return () => clearTimeout(id);
+    }, [detailQuery]);
+
+    // Fetch history (server-side search, filter, pagination)
     const fetchHistory = useCallback(async () => {
         if (!sessionId) return;
         setHistoryLoading(true);
         try {
-            const res = await fetch(`/api/messages/${sessionId}/broadcast/history?limit=20`);
+            const qs = new URLSearchParams();
+            qs.set("limit", String(HISTORY_PAGE_SIZE));
+            qs.set("offset", String(historyOffset));
+            if (historySearch) qs.set("q", historySearch);
+            if (historyStatus !== "all") qs.set("status", historyStatus);
+            if (historyType !== "all") qs.set("type", historyType);
+            const res = await fetch(`/api/messages/${sessionId}/broadcast/history?${qs.toString()}`);
             if (res.ok) {
                 const data = await res.json();
                 setHistory(data.data || []);
+                setHistoryTotal(typeof data.total === "number" ? data.total : 0);
             }
         } catch (e) {
             console.error("Failed to fetch broadcast history", e);
         } finally {
             setHistoryLoading(false);
         }
-    }, [sessionId]);
+    }, [sessionId, historySearch, historyStatus, historyType, historyOffset]);
 
-    // Fetch templates
+    // Fetch templates (server-side search, filter, pagination)
     const fetchTemplates = useCallback(async () => {
         if (!sessionId) return;
         setTemplatesLoading(true);
         try {
-            const res = await fetch(`/api/messages/${sessionId}/broadcast/templates`);
+            const qs = new URLSearchParams();
+            qs.set("limit", String(TEMPLATE_PAGE_SIZE));
+            qs.set("offset", String(templateOffset));
+            if (templateSearch) qs.set("q", templateSearch);
+            if (templateType !== "all") qs.set("type", templateType);
+            const res = await fetch(`/api/messages/${sessionId}/broadcast/templates?${qs.toString()}`);
             if (res.ok) {
                 const data = await res.json();
                 setTemplates(data.data || []);
+                setTemplateTotal(typeof data.total === "number" ? data.total : 0);
             }
         } catch (e) {
             console.error("Failed to fetch templates", e);
         } finally {
             setTemplatesLoading(false);
         }
-    }, [sessionId]);
+    }, [sessionId, templateSearch, templateType, templateOffset]);
 
     // Load data on mount & tab switch
     useEffect(() => {
@@ -334,22 +452,50 @@ export default function BroadcastPage() {
         }
     }, [activeTab, sessionId, fetchHistory, fetchTemplates]);
 
-    // Open detail modal
-    const openDetail = async (log: BroadcastLog) => {
-        setSelectedLog(log);
-        setDetailOpen(true);
+    // Fetch detail with paginated / filtered recipients
+    const loadDetail = useCallback(async (logId: string, params: { q: string; status: string; offset: number }) => {
+        if (!sessionId) {
+            setDetailLoading(false);
+            return;
+        }
         setDetailLoading(true);
         try {
-            const res = await fetch(`/api/messages/${sessionId}/broadcast/history/${log.id}`);
+            const qs = new URLSearchParams();
+            qs.set("limit", String(DETAIL_PAGE_SIZE));
+            qs.set("offset", String(params.offset));
+            if (params.q) qs.set("q", params.q);
+            if (params.status !== "all") qs.set("status", params.status);
+            const res = await fetch(`/api/messages/${sessionId}/broadcast/history/${logId}?${qs.toString()}`);
             if (res.ok) {
                 const data = await res.json();
-                setSelectedLog(data.data);
+                if (data.data) {
+                    setSelectedLog(data.data);
+                    setDetailTotal(typeof data.data.recipientsTotal === "number" ? data.data.recipientsTotal : 0);
+                }
             }
         } catch (e) {
             console.error("Failed to fetch broadcast detail", e);
         } finally {
             setDetailLoading(false);
         }
+    }, [sessionId]);
+
+    useEffect(() => {
+        if (!detailOpen || !selectedLog?.id) return;
+        loadDetail(selectedLog.id, { q: detailSearch, status: detailStatus, offset: detailOffset });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [detailOpen, detailSearch, detailStatus, detailOffset, loadDetail]);
+
+    // Open detail modal
+    const openDetail = (log: BroadcastLog) => {
+        setSelectedLog(log);
+        setDetailLoading(true);
+        setDetailQuery("");
+        setDetailSearch("");
+        setDetailStatus("all");
+        setDetailOffset(0);
+        setDetailTotal(log._count?.recipients ?? log.recipients?.length ?? 0);
+        setDetailOpen(true);
     };
 
     const normalizeRecipientInput = (input: string): string | null => {
@@ -414,9 +560,9 @@ export default function BroadcastPage() {
                 body: "Halo! Terima kasih telah menghubungi kami. Silakan konfirmasi pesanan Anda dengan memilih salah satu tombol di bawah:",
                 footer: "Pilih untuk membalas",
                 buttons: [
-                    { id: "1", type: "quick_reply" as const, displayText: "✅ Konfirmasi", value: "confirm_yes" },
-                    { id: "2", type: "quick_reply" as const, displayText: "❌ Batalkan", value: "confirm_no" },
-                    { id: "3", type: "quick_reply" as const, displayText: "💬 Tanya CS", value: "confirm_cs" }
+                    { id: "1", type: "quick_reply" as const, displayText: "Konfirmasi", value: "confirm_yes" },
+                    { id: "2", type: "quick_reply" as const, displayText: "Batalkan", value: "confirm_no" },
+                    { id: "3", type: "quick_reply" as const, displayText: "Tanya CS", value: "confirm_cs" }
                 ]
             }
         },
@@ -424,13 +570,13 @@ export default function BroadcastPage() {
             id: "promo_cta",
             name: "Promo & CTA Link (Diskon 50%)",
             payload: {
-                title: "Promo Spesial Hari Ini! 🎉",
+                title: "Promo Spesial Hari Ini",
                 body: "Dapatkan diskon potongan 50% untuk semua produk favorit Anda. Gunakan kode promo berikut sekarang!",
                 footer: "Syarat & ketentuan berlaku",
                 buttons: [
-                    { id: "1", type: "cta_url" as const, displayText: "🌐 Kunjungi Website", value: "https://google.com" },
-                    { id: "2", type: "cta_call" as const, displayText: "📞 Hubungi Hotline", value: "+628123456789" },
-                    { id: "3", type: "cta_copy" as const, displayText: "📋 Salin DISKON50", value: "DISKON50" }
+                    { id: "1", type: "cta_url" as const, displayText: "Kunjungi Website", value: "https://google.com" },
+                    { id: "2", type: "cta_call" as const, displayText: "Hubungi Hotline", value: "+628123456789" },
+                    { id: "3", type: "cta_copy" as const, displayText: "Salin DISKON50", value: "DISKON50" }
                 ]
             }
         },
@@ -483,7 +629,7 @@ export default function BroadcastPage() {
     // Save current broadcast as template
     const handleSaveTemplate = async () => {
         if (!templateName.trim()) {
-            toast.error(t("templateNameLabel") + " is required");
+            toast.error("Nama template wajib diisi");
             return;
         }
         setSavingTemplate(true);
@@ -513,7 +659,8 @@ export default function BroadcastPage() {
                 toast.success(t("templateSavedSuccess"));
                 setSaveTemplateOpen(false);
                 setTemplateName("");
-                fetchTemplates();
+                setTemplateOffset(0);
+                if (templateOffset === 0) fetchTemplates();
             } else {
                 toast.error(data.message || "Failed to save template");
             }
@@ -532,7 +679,11 @@ export default function BroadcastPage() {
             });
             if (res.ok) {
                 toast.success(t("templateDeletedSuccess"));
-                setTemplates(templates.filter(t => t.id !== templateId));
+                if (templates.length <= 1 && templateOffset > 0) {
+                    setTemplateOffset(Math.max(0, templateOffset - TEMPLATE_PAGE_SIZE));
+                } else {
+                    fetchTemplates();
+                }
             } else {
                 toast.error("Failed to delete template");
             }
@@ -673,36 +824,39 @@ export default function BroadcastPage() {
         { id: "history" as const, label: t("tabHistory"), icon: History },
     ];
 
-    const messageTypeOptions: { type: BroadcastMessageType; label: string; icon: any; color: string }[] = [
-        { type: "text", label: t("typeText"), icon: FileText, color: "text-muted-foreground" },
-        { type: "image", label: t("typeImage"), icon: ImageIcon, color: "text-emerald-500" },
-        { type: "video", label: t("typeVideo"), icon: VideoIcon, color: "text-purple-500" },
-        { type: "audio", label: t("typeAudio"), icon: Music, color: "text-amber-500" },
-        { type: "document", label: t("typeDocument"), icon: Paperclip, color: "text-blue-500" },
-        { type: "interactive", label: t("typeInteractive"), icon: Sparkles, color: "text-pink-500" },
+    const messageTypeOptions: { type: BroadcastMessageType; label: string; icon: any }[] = [
+        { type: "text", label: t("typeText"), icon: FileText },
+        { type: "image", label: t("typeImage"), icon: ImageIcon },
+        { type: "video", label: t("typeVideo"), icon: VideoIcon },
+        { type: "audio", label: t("typeAudio"), icon: Music },
+        { type: "document", label: t("typeDocument"), icon: Paperclip },
+        { type: "interactive", label: t("typeInteractive"), icon: MousePointerClick },
     ];
 
     return (
         <SessionGuard>
             <div className="space-y-6">
+                {/* Page header */}
                 <div>
-                    <h2 className="text-xl sm:text-3xl font-bold tracking-tight">{t("title")}</h2>
-                    <p className="text-muted-foreground text-sm mt-1">{t("subtitle")}</p>
+                    <h2 className="text-xl font-semibold">{t("title")}</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
                 </div>
 
                 {/* Tabs */}
-                <div className="flex gap-1 bg-muted/50 p-1 rounded-lg w-fit">
+                <div className="styled-scrollbar flex gap-6 overflow-x-auto border-b border-border">
                     {tabs.map(tab => (
                         <button
                             key={tab.id}
+                            type="button"
                             onClick={() => setActiveTab(tab.id)}
-                            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-all ${
+                            aria-current={activeTab === tab.id ? "page" : undefined}
+                            className={`-mb-px flex h-11 shrink-0 items-center gap-2 border-b-2 px-1 text-sm transition-colors ${
                                 activeTab === tab.id
-                                    ? "bg-background shadow-sm text-foreground"
-                                    : "text-muted-foreground hover:text-foreground"
+                                    ? "border-foreground font-medium text-foreground"
+                                    : "border-transparent text-muted-foreground hover:text-foreground"
                             }`}
                         >
-                            <tab.icon className="h-4 w-4" />
+                            <tab.icon className="h-4 w-4" aria-hidden="true" />
                             {tab.label}
                         </button>
                     ))}
@@ -710,71 +864,73 @@ export default function BroadcastPage() {
 
                 {/* Tab: New Broadcast */}
                 {activeTab === "new" && (
-                    <>
-                        <div className="grid gap-4 sm:gap-6 grid-cols-1 lg:grid-cols-12">
-                            {/* Recipients Card (4 cols) */}
-                            <Card className="lg:col-span-5 flex flex-col">
-                                <CardHeader className="pb-3">
-                                    <div className="flex items-start justify-between gap-2">
-                                        <div>
-                                            <CardTitle>{t("recipientsTitle")}</CardTitle>
-                                            <CardDescription className="text-xs">{t("recipientsDescription")}</CardDescription>
-                                        </div>
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() => setImportDialogOpen(true)}
-                                                disabled={loading}
-                                                className="gap-1 text-xs h-8 px-2.5"
-                                            >
-                                                <FileUp className="h-3.5 w-3.5 text-primary" />
-                                                <span>{t("importContacts")}</span>
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={handleDownloadTemplate}
-                                                disabled={loading}
-                                                className="h-8 px-2 text-muted-foreground hover:text-foreground"
-                                                title={t("downloadTemplate")}
-                                            >
-                                                <Download className="h-3.5 w-3.5" />
-                                            </Button>
-                                        </div>
+                    <div className="space-y-4">
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                            {/* Recipients */}
+                            <section className="flex flex-col rounded-lg border border-border bg-card lg:col-span-5">
+                                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
+                                    <div className="min-w-0">
+                                        <h3 className="text-sm font-medium">{t("recipientsTitle")}</h3>
+                                        <p className="mt-0.5 text-xs text-muted-foreground">{t("recipientsDescription")}</p>
                                     </div>
-                                </CardHeader>
-                                <CardContent className="space-y-4 flex-1 flex flex-col">
-                                    <div className="space-y-2 flex-1 flex flex-col">
-                                        <Label>{t("targetLabel")}</Label>
+                                    <div className="flex items-center gap-1">
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => setImportDialogOpen(true)}
+                                            disabled={loading}
+                                            className="h-11 gap-1.5 px-3 text-xs shadow-none sm:h-9"
+                                        >
+                                            <FileUp className="h-4 w-4" aria-hidden="true" />
+                                            {t("importContacts")}
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            onClick={handleDownloadTemplate}
+                                            disabled={loading}
+                                            aria-label={t("downloadTemplate")}
+                                            title={t("downloadTemplate")}
+                                            className="h-11 w-11 text-muted-foreground shadow-none hover:text-foreground sm:h-9 sm:w-9"
+                                        >
+                                            <Download className="h-4 w-4" aria-hidden="true" />
+                                        </Button>
+                                    </div>
+                                </div>
+                                <div className="flex flex-1 flex-col gap-4 px-4 py-4">
+                                    <div className="flex flex-1 flex-col gap-2">
+                                        <Label htmlFor="broadcast-contacts">{t("targetLabel")}</Label>
                                         <Textarea
+                                            id="broadcast-contacts"
                                             placeholder={"628123456789\n628987654321"}
-                                            className="min-h-[220px] font-mono text-sm flex-1"
+                                            className="min-h-[180px] flex-1 font-mono text-sm"
                                             value={contacts}
                                             onChange={e => setContacts(e.target.value)}
                                             disabled={loading}
                                         />
-                                        <div className="flex items-center justify-between text-xs text-muted-foreground">
-                                            <span>{t("numbersIdentified", { count: recipientCount })}</span>
+                                        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                                            <span className="tnum">{t("numbersIdentified", { count: recipientCount })}</span>
                                             {recipientCount > 0 && (
-                                                <Badge variant="outline" className="text-xs">
-                                                    {recipientCount} targets
-                                                </Badge>
+                                                <span className="flex items-center gap-1.5 font-mono tnum text-foreground">
+                                                    <span className="led led-live" aria-hidden="true" />
+                                                    {recipientCount}
+                                                </span>
                                             )}
                                         </div>
                                     </div>
 
-                                    {/* Delay Settings */}
-                                    <div className="space-y-2 pt-2 border-t">
-                                        <div className="flex justify-between items-center text-sm">
+                                    {/* Delay */}
+                                    <div className="space-y-2 border-t border-border pt-3">
+                                        <div className="flex items-center justify-between gap-2">
                                             <Label>{t("delayLabel")}</Label>
-                                            <span className="font-mono text-xs font-semibold text-primary">
+                                            <span className="font-mono text-xs tnum text-foreground">
                                                 {(delay[0] / 1000).toFixed(1)}s
                                             </span>
                                         </div>
                                         <Slider
+                                            aria-label={t("delayLabel")}
                                             defaultValue={[2000]}
                                             min={1000}
                                             max={15000}
@@ -785,87 +941,85 @@ export default function BroadcastPage() {
                                         />
                                         <p className="text-xs text-muted-foreground">{t("delayAntarPesan")}</p>
                                     </div>
+                                </div>
+                            </section>
 
-                                    {/* Action buttons */}
-                                    <div className="pt-2 space-y-2">
-                                        <Button
-                                            className="w-full"
-                                            size="lg"
-                                            onClick={handleSend}
-                                            disabled={loading || !sessionId || recipientCount === 0}
-                                        >
-                                            {loading ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                                            {loading ? t("broadcasting") : t("startButton")}
-                                        </Button>
+                            {/* Composer */}
+                            <section className="flex flex-col rounded-lg border border-border bg-card lg:col-span-7">
+                                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
+                                    <div className="min-w-0">
+                                        <h3 className="text-sm font-medium">{t("messageTitle")}</h3>
+                                        <p className="mt-0.5 text-xs text-muted-foreground">{t("subtitle")}</p>
                                     </div>
-                                </CardContent>
-                            </Card>
-
-                            {/* Message Composer Card (7 cols) */}
-                            <Card className="lg:col-span-7">
-                                <CardHeader className="flex flex-row items-center justify-between pb-3">
-                                    <div>
-                                        <CardTitle>{t("messageTitle")}</CardTitle>
-                                        <CardDescription>{t("subtitle")}</CardDescription>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => setSaveTemplateOpen(true)}
-                                            disabled={loading}
-                                            className="gap-1.5 text-xs"
-                                        >
-                                            <BookmarkPlus className="h-3.5 w-3.5" />
-                                            {t("saveAsTemplate")}
-                                        </Button>
-                                    </div>
-                                </CardHeader>
-                                <CardContent className="space-y-4">
-                                    {/* Message Type Selector Buttons */}
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => setSaveTemplateOpen(true)}
+                                        disabled={loading}
+                                        className="h-11 gap-1.5 px-3 text-xs shadow-none sm:h-9"
+                                    >
+                                        <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
+                                        {t("saveAsTemplate")}
+                                    </Button>
+                                </div>
+                                <div className="space-y-4 px-4 py-4">
+                                    {/* Message type */}
                                     <div className="space-y-2">
-                                        <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                                            {t("typeLabel")}
-                                        </Label>
-                                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                        <p className="text-xs font-medium text-muted-foreground">{t("typeLabel")}</p>
+                                        <div role="group" aria-label={t("typeLabel")} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                                             {messageTypeOptions.map(opt => (
                                                 <button
                                                     key={opt.type}
                                                     type="button"
                                                     onClick={() => setMessageType(opt.type)}
-                                                    className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs font-medium transition-all text-left ${
+                                                    aria-pressed={messageType === opt.type}
+                                                    className={`flex h-11 items-center gap-2 rounded-md border px-3 text-left text-xs transition-colors ${
                                                         messageType === opt.type
-                                                            ? "border-primary bg-primary/10 text-primary font-semibold shadow-xs"
-                                                            : "hover:bg-muted/50 border-input text-muted-foreground"
+                                                            ? "border-primary bg-primary/5 text-foreground"
+                                                            : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
                                                     }`}
                                                 >
-                                                    <opt.icon className={`h-4 w-4 shrink-0 ${messageType === opt.type ? "text-primary" : opt.color}`} />
+                                                    <opt.icon
+                                                        className={`h-4 w-4 shrink-0 ${messageType === opt.type ? "text-primary" : "text-muted-foreground"}`}
+                                                        aria-hidden="true"
+                                                    />
                                                     <span className="truncate">{opt.label}</span>
                                                 </button>
                                             ))}
                                         </div>
                                     </div>
 
-                                    {/* Media Section: Image, Video, Audio, Document */}
+                                    {/* Media */}
                                     {["image", "video", "audio", "document"].includes(messageType) && (
-                                        <div className="p-3 bg-muted/40 rounded-lg border space-y-3">
-                                            <div className="flex items-center justify-between">
-                                                <Label className="text-xs font-medium flex items-center gap-1.5">
-                                                    <Upload className="h-3.5 w-3.5" />
+                                        <div className="space-y-3 rounded-lg border border-border bg-muted/40 p-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="flex items-center gap-1.5 text-xs font-medium">
+                                                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                                                     {t("mediaSource")}
-                                                </Label>
-                                                <div className="flex gap-1 text-xs">
+                                                </span>
+                                                <div className="flex items-center rounded-md border border-border bg-card p-0.5">
                                                     <button
                                                         type="button"
                                                         onClick={() => setMediaSourceMode("upload")}
-                                                        className={`px-2.5 py-1 rounded ${mediaSourceMode === "upload" ? "bg-background shadow-xs font-medium" : "text-muted-foreground"}`}
+                                                        aria-pressed={mediaSourceMode === "upload"}
+                                                        className={`h-11 rounded-sm px-3 text-xs transition-colors sm:h-9 ${
+                                                            mediaSourceMode === "upload"
+                                                                ? "bg-secondary text-foreground"
+                                                                : "text-muted-foreground hover:text-foreground"
+                                                        }`}
                                                     >
                                                         {t("uploadFile")}
                                                     </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => setMediaSourceMode("url")}
-                                                        className={`px-2.5 py-1 rounded ${mediaSourceMode === "url" ? "bg-background shadow-xs font-medium" : "text-muted-foreground"}`}
+                                                        aria-pressed={mediaSourceMode === "url"}
+                                                        className={`h-11 rounded-sm px-3 text-xs transition-colors sm:h-9 ${
+                                                            mediaSourceMode === "url"
+                                                                ? "bg-secondary text-foreground"
+                                                                : "text-muted-foreground hover:text-foreground"
+                                                        }`}
                                                     >
                                                         {t("mediaUrl")}
                                                     </button>
@@ -878,6 +1032,7 @@ export default function BroadcastPage() {
                                                         ref={fileInputRef}
                                                         type="file"
                                                         className="hidden"
+                                                        aria-label={t("chooseFile")}
                                                         accept={
                                                             messageType === "image" ? "image/*" :
                                                             messageType === "video" ? "video/*" :
@@ -888,64 +1043,73 @@ export default function BroadcastPage() {
                                                     />
 
                                                     {!selectedFile ? (
-                                                        <div
+                                                        <button
+                                                            type="button"
                                                             onClick={() => fileInputRef.current?.click()}
-                                                            className="border-2 border-dashed rounded-lg p-6 text-center cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-all"
+                                                            className="flex w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border px-4 py-6 text-center transition-colors hover:border-primary/50 hover:bg-card"
                                                         >
-                                                            <Upload className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
-                                                            <p className="text-sm font-medium">{t("chooseFile")}</p>
-                                                            <p className="text-xs text-muted-foreground mt-1">
-                                                                {messageType === "image" && "PNG, JPG, WebP up to 25MB"}
-                                                                {messageType === "video" && "MP4, MKV up to 50MB"}
-                                                                {messageType === "audio" && "MP3, OGG, WAV, M4A up to 25MB"}
-                                                                {messageType === "document" && "PDF, DOCX, ZIP, etc. up to 50MB"}
-                                                            </p>
-                                                        </div>
+                                                            <Upload className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+                                                            <span className="text-sm font-medium">{t("chooseFile")}</span>
+                                                            <span className="text-xs text-muted-foreground">
+                                                                {messageType === "image" && "PNG, JPG, WebP maks 25 MB"}
+                                                                {messageType === "video" && "MP4, MKV maks 50 MB"}
+                                                                {messageType === "audio" && "MP3, OGG, WAV, M4A maks 25 MB"}
+                                                                {messageType === "document" && "PDF, DOCX, ZIP maks 50 MB"}
+                                                            </span>
+                                                        </button>
                                                     ) : (
-                                                        <div className="flex items-center justify-between p-2.5 bg-background rounded-md border text-sm">
-                                                            <div className="flex items-center gap-2 min-w-0">
-                                                                {messageType === "image" && <ImageIcon className="h-4 w-4 text-emerald-500 shrink-0" />}
-                                                                {messageType === "video" && <VideoIcon className="h-4 w-4 text-purple-500 shrink-0" />}
-                                                                {messageType === "audio" && <Music className="h-4 w-4 text-amber-500 shrink-0" />}
-                                                                {messageType === "document" && <Paperclip className="h-4 w-4 text-blue-500 shrink-0" />}
-                                                                <span className="truncate font-medium">{selectedFile.name}</span>
-                                                                <span className="text-xs text-muted-foreground shrink-0">
-                                                                    ({(selectedFile.size / 1024 / 1024).toFixed(2)} MB)
+                                                        <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2">
+                                                            <div className="flex min-w-0 items-center gap-2">
+                                                                {messageType === "image" && <ImageIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                                                                {messageType === "video" && <VideoIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                                                                {messageType === "audio" && <Music className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                                                                {messageType === "document" && <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                                                                <span className="min-w-0 truncate font-mono text-xs">{selectedFile.name}</span>
+                                                                <span className="shrink-0 font-mono text-xs tnum text-muted-foreground">
+                                                                    {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
                                                                 </span>
                                                             </div>
-                                                            <Button variant="ghost" size="sm" onClick={clearFile} className="h-7 w-7 p-0 text-red-500">
-                                                                <X className="h-4 w-4" />
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="icon"
+                                                                onClick={clearFile}
+                                                                aria-label={t("removeFile")}
+                                                                title={t("removeFile")}
+                                                                className="h-11 w-11 shrink-0 text-muted-foreground shadow-none hover:text-destructive sm:h-9 sm:w-9"
+                                                            >
+                                                                <X className="h-4 w-4" aria-hidden="true" />
                                                             </Button>
                                                         </div>
                                                     )}
 
-                                                    {/* File Preview */}
                                                     {filePreview && messageType === "image" && (
-                                                        <div className="mt-2 max-h-48 overflow-hidden rounded-md border flex items-center justify-center bg-black/5">
+                                                        <div className="mt-2 flex max-h-48 items-center justify-center overflow-hidden rounded-md border border-border bg-muted">
                                                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                            <img src={filePreview} alt="Preview" className="max-h-48 object-contain" />
+                                                            <img src={filePreview} alt="Pratinjau gambar" className="max-h-48 object-contain" />
                                                         </div>
                                                     )}
                                                     {filePreview && messageType === "audio" && (
-                                                        <audio controls src={filePreview} className="w-full mt-2" />
+                                                        <audio controls src={filePreview} className="mt-2 w-full" />
                                                     )}
                                                 </div>
                                             ) : (
-                                                <div className="space-y-2">
-                                                    <Input
-                                                        placeholder={t("mediaUrlPlaceholder")}
-                                                        value={mediaUrl}
-                                                        onChange={e => setMediaUrl(e.target.value)}
-                                                    />
-                                                </div>
+                                                <Input
+                                                    placeholder={t("mediaUrlPlaceholder")}
+                                                    aria-label={t("mediaUrl")}
+                                                    className="h-11 bg-card sm:h-9"
+                                                    value={mediaUrl}
+                                                    onChange={e => setMediaUrl(e.target.value)}
+                                                />
                                             )}
 
-                                            {/* Extra options for document / audio */}
                                             {messageType === "document" && (
-                                                <div className="space-y-1">
-                                                    <Label className="text-xs">{t("fileNameLabel")}</Label>
+                                                <div className="space-y-1.5">
+                                                    <Label htmlFor="broadcast-file-name" className="text-xs">{t("fileNameLabel")}</Label>
                                                     <Input
+                                                        id="broadcast-file-name"
                                                         placeholder="file.pdf"
+                                                        className="h-11 bg-card sm:h-9"
                                                         value={fileName}
                                                         onChange={e => setFileName(e.target.value)}
                                                     />
@@ -953,28 +1117,23 @@ export default function BroadcastPage() {
                                             )}
 
                                             {messageType === "audio" && (
-                                                <div className="flex items-center justify-between pt-1">
-                                                    <div className="space-y-0.5">
-                                                        <Label className="text-xs font-medium">{t("voiceNote")}</Label>
-                                                        <p className="text-[11px] text-muted-foreground">Kirim sebagai rekaman suara WhatsApp (Voice Note)</p>
-                                                    </div>
-                                                    <Switch checked={ptt} onCheckedChange={setPtt} />
+                                                <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+                                                    <Label htmlFor="broadcast-ptt" className="text-xs font-medium">{t("voiceNote")}</Label>
+                                                    <Switch id="broadcast-ptt" checked={ptt} onCheckedChange={setPtt} />
                                                 </div>
                                             )}
                                         </div>
                                     )}
 
-                                    {/* Interactive Message Section */}
+                                    {/* Interactive */}
                                     {messageType === "interactive" && (
-                                        <div className="space-y-4 p-3 bg-muted/40 rounded-lg border">
-                                            {/* Presets Selector */}
-                                            <div className="flex items-center justify-between">
-                                                <Label className="text-xs font-semibold flex items-center gap-1.5">
-                                                    <Sparkles className="h-3.5 w-3.5 text-pink-500" />
+                                        <div className="space-y-4 rounded-lg border border-border bg-muted/40 p-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <Label htmlFor="broadcast-preset" className="text-xs font-medium">
                                                     {t("loadPreset")}
                                                 </Label>
                                                 <Select onValueChange={applyPreset}>
-                                                    <SelectTrigger className="h-8 text-xs w-[220px]">
+                                                    <SelectTrigger id="broadcast-preset" className="h-11 w-full text-xs sm:h-9 sm:w-[220px]">
                                                         <SelectValue placeholder={t("selectPreset")} />
                                                     </SelectTrigger>
                                                     <SelectContent>
@@ -987,22 +1146,23 @@ export default function BroadcastPage() {
                                                 </Select>
                                             </div>
 
-                                            {/* Header Title (optional) */}
                                             <div className="space-y-1.5">
-                                                <Label className="text-xs">{t("interactiveTitle")}</Label>
+                                                <Label htmlFor="broadcast-interactive-title" className="text-xs">{t("interactiveTitle")}</Label>
                                                 <Input
+                                                    id="broadcast-interactive-title"
                                                     placeholder="Pengumuman / Judul Pesan"
+                                                    className="h-11 bg-card sm:h-9"
                                                     value={interactiveTitle}
                                                     onChange={e => setInteractiveTitle(e.target.value)}
                                                 />
                                             </div>
 
-                                            {/* Body (required) */}
                                             <div className="space-y-1.5">
-                                                <Label className="text-xs font-medium">{t("messageLabel")} *</Label>
+                                                <Label htmlFor="broadcast-interactive-body" className="text-xs font-medium">{t("messageLabel")} *</Label>
                                                 <Textarea
-                                                    placeholder="Halo! Silakan pilih salah satu tombol berikut..."
-                                                    className="min-h-[90px] text-sm"
+                                                    id="broadcast-interactive-body"
+                                                    placeholder="Halo, silakan pilih salah satu tombol berikut."
+                                                    className="min-h-[90px] bg-card text-sm"
                                                     value={interactiveBody}
                                                     onChange={e => {
                                                         setInteractiveBody(e.target.value);
@@ -1011,44 +1171,45 @@ export default function BroadcastPage() {
                                                 />
                                             </div>
 
-                                            {/* Footer (optional) */}
                                             <div className="space-y-1.5">
-                                                <Label className="text-xs">{t("interactiveFooter")}</Label>
+                                                <Label htmlFor="broadcast-interactive-footer" className="text-xs">{t("interactiveFooter")}</Label>
                                                 <Input
+                                                    id="broadcast-interactive-footer"
                                                     placeholder="Balas dengan memilih tombol di bawah"
+                                                    className="h-11 bg-card sm:h-9"
                                                     value={interactiveFooter}
                                                     onChange={e => setInteractiveFooter(e.target.value)}
                                                 />
                                             </div>
 
-                                            {/* Buttons Builder */}
-                                            <div className="space-y-2 pt-2 border-t">
-                                                <div className="flex items-center justify-between">
-                                                    <Label className="text-xs font-semibold flex items-center gap-1.5">
-                                                        {t("buttonsLabel")} ({buttons.length}/3)
-                                                    </Label>
+                                            {/* Buttons builder */}
+                                            <div className="space-y-2 border-t border-border pt-3">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="text-xs font-medium">
+                                                        {t("buttonsLabel")} <span className="font-mono tnum text-muted-foreground">{buttons.length}/3</span>
+                                                    </span>
                                                     <Button
                                                         type="button"
                                                         variant="outline"
                                                         size="sm"
                                                         onClick={addButton}
                                                         disabled={buttons.length >= 3}
-                                                        className="h-7 text-xs gap-1"
+                                                        className="h-11 gap-1 px-3 text-xs shadow-none sm:h-9"
                                                     >
-                                                        <Plus className="h-3.5 w-3.5" />
+                                                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                                                         {t("addButton")}
                                                     </Button>
                                                 </div>
 
                                                 <div className="space-y-2">
-                                                    {buttons.map((btn, idx) => (
-                                                        <div key={btn.id} className="p-2.5 bg-background rounded-md border space-y-2 text-xs">
-                                                            <div className="flex items-center justify-between gap-2">
+                                                    {buttons.map(btn => (
+                                                        <div key={btn.id} className="space-y-2 rounded-md border border-border bg-card p-3">
+                                                            <div className="flex items-center gap-2">
                                                                 <Select
                                                                     value={btn.type}
                                                                     onValueChange={(val: ButtonType) => updateButton(btn.id, "type", val)}
                                                                 >
-                                                                    <SelectTrigger className="h-7 text-xs w-[140px]">
+                                                                    <SelectTrigger className="h-11 flex-1 text-xs sm:h-9 sm:w-[160px] sm:flex-none" aria-label={t("buttonType")}>
                                                                         <SelectValue />
                                                                     </SelectTrigger>
                                                                     <SelectContent>
@@ -1059,21 +1220,24 @@ export default function BroadcastPage() {
                                                                     </SelectContent>
                                                                 </Select>
                                                                 <Button
+                                                                    type="button"
                                                                     variant="ghost"
-                                                                    size="sm"
+                                                                    size="icon"
                                                                     onClick={() => removeButton(btn.id)}
-                                                                    className="h-7 w-7 p-0 text-red-500 hover:text-red-600"
+                                                                    aria-label={tCommon("delete")}
+                                                                    className="h-11 w-11 shrink-0 text-muted-foreground shadow-none hover:text-destructive sm:h-9 sm:w-9"
                                                                 >
-                                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                                                                 </Button>
                                                             </div>
 
-                                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                                                 <Input
                                                                     placeholder={t("buttonText")}
+                                                                    aria-label={t("buttonText")}
                                                                     value={btn.displayText}
                                                                     onChange={e => updateButton(btn.id, "displayText", e.target.value)}
-                                                                    className="h-7 text-xs"
+                                                                    className="h-11 text-xs sm:h-9"
                                                                 />
                                                                 <Input
                                                                     placeholder={
@@ -1082,9 +1246,10 @@ export default function BroadcastPage() {
                                                                         btn.type === "cta_copy" ? "KODEKUPON" :
                                                                         "ID / Payload"
                                                                     }
+                                                                    aria-label={t("buttonValue")}
                                                                     value={btn.value}
                                                                     onChange={e => updateButton(btn.id, "value", e.target.value)}
-                                                                    className="h-7 text-xs"
+                                                                    className="h-11 text-xs sm:h-9"
                                                                 />
                                                             </div>
                                                         </div>
@@ -1092,32 +1257,29 @@ export default function BroadcastPage() {
                                                 </div>
                                             </div>
 
-                                            {/* WhatsApp Interactive Preview */}
-                                            <div className="pt-2 border-t">
-                                                <Label className="text-xs font-semibold text-muted-foreground mb-1 block">
-                                                    {t("preview")}
-                                                </Label>
-                                                <div className="max-w-sm bg-card p-3 rounded-lg border shadow-xs space-y-2">
+                                            {/* Preview */}
+                                            <div className="border-t border-border pt-3">
+                                                <p className="mb-2 text-xs font-medium text-muted-foreground">{t("preview")}</p>
+                                                <div className="max-w-sm space-y-2 rounded-lg border border-border bg-card p-3">
                                                     {interactiveTitle && (
-                                                        <p className="font-semibold text-sm text-foreground">{interactiveTitle}</p>
+                                                        <p className="text-sm font-medium text-foreground">{interactiveTitle}</p>
                                                     )}
-                                                    <p className="text-xs text-foreground whitespace-pre-wrap">
-                                                        {interactiveBody || message || "Pratinjau isi pesan interaktif..."}
+                                                    <p className="whitespace-pre-wrap text-xs text-foreground">
+                                                        {interactiveBody || message || "Pratinjau isi pesan interaktif."}
                                                     </p>
                                                     {interactiveFooter && (
                                                         <p className="text-[11px] text-muted-foreground">{interactiveFooter}</p>
                                                     )}
-                                                    <div className="pt-2 border-t space-y-1">
+                                                    <div className="space-y-1 border-t border-border pt-2">
                                                         {buttons.map((b, i) => (
                                                             <div
                                                                 key={i}
-                                                                className="flex items-center justify-center gap-1.5 py-1.5 px-3 rounded bg-muted/60 text-primary text-xs font-medium hover:bg-muted"
+                                                                className="flex items-center justify-center gap-1.5 rounded-sm border border-border bg-muted/60 px-3 py-2 text-xs text-foreground"
                                                             >
-                                                                {b.type === "cta_url" && <ExternalLink className="h-3 w-3" />}
-                                                                {b.type === "cta_call" && <PhoneCall className="h-3 w-3" />}
-                                                                {b.type === "cta_copy" && <Copy className="h-3 w-3" />}
-                                                                {b.type === "quick_reply" && <Sparkles className="h-3 w-3" />}
-                                                                <span>{b.displayText || `Button ${i + 1}`}</span>
+                                                                {b.type === "cta_url" && <ExternalLink className="h-3 w-3" aria-hidden="true" />}
+                                                                {b.type === "cta_call" && <PhoneCall className="h-3 w-3" aria-hidden="true" />}
+                                                                {b.type === "cta_copy" && <Copy className="h-3 w-3" aria-hidden="true" />}
+                                                                <span className="truncate">{b.displayText || `Tombol ${i + 1}`}</span>
                                                             </div>
                                                         ))}
                                                     </div>
@@ -1126,13 +1288,14 @@ export default function BroadcastPage() {
                                         </div>
                                     )}
 
-                                    {/* Text Message Input (for Text, Image, Video, Document caption) */}
+                                    {/* Message / caption */}
                                     {messageType !== "interactive" && (
                                         <div className="space-y-2">
-                                            <Label>
+                                            <Label htmlFor="broadcast-message">
                                                 {["image", "video", "document"].includes(messageType) ? t("captionLabel") : t("messageLabel")}
                                             </Label>
                                             <Textarea
+                                                id="broadcast-message"
                                                 placeholder={t("messagePlaceholder")}
                                                 className="min-h-[140px]"
                                                 value={message}
@@ -1141,323 +1304,511 @@ export default function BroadcastPage() {
                                             />
                                         </div>
                                     )}
-                                </CardContent>
-                            </Card>
+                                </div>
+                            </section>
                         </div>
 
-                        {/* Live Socket Progress Card */}
-                        {broadcastProgress && (
-                            <Card className={`border-2 transition-colors ${
-                                broadcastProgress.status === "completed"
-                                    ? (broadcastProgress.failed === 0 ? "border-green-500/30 bg-green-50/30 dark:bg-green-950/10" : "border-yellow-500/30 bg-yellow-50/30 dark:bg-yellow-950/10")
-                                    : "border-blue-500/30 bg-blue-50/30 dark:bg-blue-950/10"
-                            }`}>
-                                <CardHeader className="pb-3">
-                                    <CardTitle className="flex items-center gap-2 text-lg">
-                                        {broadcastProgress.status === "running" ? (
-                                            <><Radio className="h-5 w-5 text-blue-500 animate-pulse" /><span>{t("broadcastInProgress")}</span></>
-                                        ) : broadcastProgress.failed === 0 ? (
-                                            <><CheckCircle2 className="h-5 w-5 text-green-500" /><span>{t("broadcastCompleted")}</span></>
-                                        ) : (
-                                            <><AlertTriangle className="h-5 w-5 text-yellow-500" /><span>{t("broadcastCompletedWithErrors")}</span></>
-                                        )}
-                                    </CardTitle>
-                                    <CardDescription>ID: {broadcastProgress.broadcastId}</CardDescription>
-                                </CardHeader>
-                                <CardContent className="space-y-4">
-                                    <div className="space-y-2">
-                                        <div className="flex justify-between text-sm">
-                                            <span className="text-muted-foreground">{t("progressTitle")}</span>
-                                            <span className="font-mono font-medium">
-                                                {broadcastProgress.sent + broadcastProgress.failed} / {broadcastProgress.total} ({broadcastProgress.progress || 0}%)
-                                            </span>
-                                        </div>
-                                        <Progress value={broadcastProgress.progress || 0} className="h-3" />
-                                    </div>
+                        {/* Primary action */}
+                        <div className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                                <span className="tnum">{t("numbersIdentified", { count: recipientCount })}</span>
+                                <span className="font-mono tnum">{(delay[0] / 1000).toFixed(1)}s</span>
+                            </div>
+                            <Button
+                                type="button"
+                                size="lg"
+                                className="h-11 w-full shadow-none sm:w-auto"
+                                onClick={handleSend}
+                                disabled={loading || !sessionId || recipientCount === 0}
+                            >
+                                {loading
+                                    ? <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                                    : <Send className="h-4 w-4" aria-hidden="true" />}
+                                {loading ? t("broadcasting") : t("startButton")}
+                            </Button>
+                        </div>
 
-                                    <div className="grid grid-cols-3 gap-3">
-                                        <div className="bg-background rounded-lg p-3 text-center border">
-                                            <div className="text-2xl font-bold text-green-600">{broadcastProgress.sent}</div>
-                                            <div className="text-xs text-muted-foreground flex items-center justify-center gap-1 mt-1">
-                                                <CheckCircle2 className="h-3 w-3" /> {t("sent")}
-                                            </div>
+                        {/* Live progress */}
+                        {broadcastProgress && (
+                            <section className="rounded-lg border border-border bg-card">
+                                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3">
+                                    <div className="flex min-w-0 items-start gap-2">
+                                        <span
+                                            className={`led mt-1.5 ${broadcastProgress.failed > 0 && broadcastProgress.status === "completed" ? "led-warn" : "led-live"}`}
+                                            aria-hidden="true"
+                                        />
+                                        <div className="min-w-0">
+                                            <h3 className="text-sm font-medium">
+                                                {broadcastProgress.status === "running"
+                                                    ? t("broadcastInProgress")
+                                                    : broadcastProgress.failed === 0
+                                                        ? t("broadcastCompleted")
+                                                        : t("broadcastCompletedWithErrors")}
+                                            </h3>
+                                            <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+                                                {broadcastProgress.broadcastId}
+                                            </p>
                                         </div>
-                                        <div className="bg-background rounded-lg p-3 text-center border">
-                                            <div className="text-2xl font-bold text-red-500">{broadcastProgress.failed}</div>
-                                            <div className="text-xs text-muted-foreground flex items-center justify-center gap-1 mt-1">
-                                                <XCircle className="h-3 w-3" /> {t("failed")}
+                                    </div>
+                                    <span className="font-mono text-xs tnum text-muted-foreground">
+                                        {broadcastProgress.sent + broadcastProgress.failed} / {broadcastProgress.total} ({broadcastProgress.progress || 0}%)
+                                    </span>
+                                </div>
+                                <div className="space-y-4 px-4 py-4">
+                                    <Progress
+                                        value={broadcastProgress.progress || 0}
+                                        className="h-2 rounded-sm"
+                                        indicatorClassName="rounded-sm"
+                                    />
+
+                                    <div className="grid grid-cols-3 divide-x divide-border rounded-md border border-border">
+                                        <div className="px-3 py-3">
+                                            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                                <span className="led led-live" aria-hidden="true" />
+                                                {t("sent")}
                                             </div>
+                                            <div className="mt-1 font-mono text-xl tnum">{broadcastProgress.sent}</div>
                                         </div>
-                                        <div className="bg-background rounded-lg p-3 text-center border">
-                                            <div className="text-2xl font-bold text-muted-foreground">
+                                        <div className="px-3 py-3">
+                                            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                                <span className="led led-error" aria-hidden="true" />
+                                                {t("failed")}
+                                            </div>
+                                            <div className="mt-1 font-mono text-xl tnum">{broadcastProgress.failed}</div>
+                                        </div>
+                                        <div className="px-3 py-3">
+                                            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                                <span className="led led-idle" aria-hidden="true" />
+                                                {t("pending")}
+                                            </div>
+                                            <div className="mt-1 font-mono text-xl tnum">
                                                 {broadcastProgress.total - broadcastProgress.sent - broadcastProgress.failed}
-                                            </div>
-                                            <div className="text-xs text-muted-foreground flex items-center justify-center gap-1 mt-1">
-                                                <Clock className="h-3 w-3" /> {t("pending")}
                                             </div>
                                         </div>
                                     </div>
 
                                     {broadcastProgress.status === "running" && broadcastProgress.current && (
-                                        <div className="flex items-center gap-2 text-sm px-3 py-2 bg-muted/50 rounded-lg">
-                                            <RefreshCw className="h-3.5 w-3.5 animate-spin text-blue-500" />
+                                        <div className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+                                            <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
                                             <span className="text-muted-foreground">{t("nowSending")}</span>
-                                            <span className="font-mono font-medium">{formatJid(broadcastProgress.current)}</span>
+                                            <span className="truncate font-mono">{formatJid(broadcastProgress.current)}</span>
                                         </div>
                                     )}
 
                                     {broadcastProgress.status === "completed" && broadcastProgress.errors && broadcastProgress.errors.length > 0 && (
                                         <div className="space-y-2">
-                                            <h4 className="text-sm font-semibold text-red-600 flex items-center gap-1.5">
-                                                <XCircle className="h-4 w-4" /> {t("failed")} ({broadcastProgress.errors.length})
+                                            <h4 className="flex items-center gap-1.5 text-xs font-medium">
+                                                <span className="led led-error" aria-hidden="true" />
+                                                {t("failed")} ({broadcastProgress.errors.length})
                                             </h4>
-                                            <div className="max-h-40 overflow-y-auto bg-red-50 dark:bg-red-950/30 rounded-lg p-2 space-y-1">
+                                            <div className="styled-scrollbar max-h-40 overflow-y-auto rounded-md border border-border">
                                                 {broadcastProgress.errors.map((err, i) => (
-                                                    <div key={i} className="flex justify-between items-center text-xs py-1 px-2 bg-background/60 rounded">
-                                                        <span className="font-mono">{formatJid(err.jid)}</span>
-                                                        <span className="text-red-500 truncate ml-2 max-w-[200px]">{err.error}</span>
+                                                    <div key={i} className="flex items-center justify-between gap-2 border-b border-border px-2 py-1.5 text-xs last:border-b-0">
+                                                        <span className="truncate font-mono">{formatJid(err.jid)}</span>
+                                                        <span className="max-w-[55%] truncate text-destructive">{err.error}</span>
                                                     </div>
                                                 ))}
                                             </div>
                                         </div>
                                     )}
-                                </CardContent>
-                            </Card>
+                                </div>
+                            </section>
                         )}
-                    </>
+                    </div>
                 )}
 
-                {/* Tab: Saved Templates (Save Broadcast Feature) */}
+                {/* Tab: Saved Templates */}
                 {activeTab === "templates" && (
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between">
-                            <div>
-                                <CardTitle className="flex items-center gap-2">
-                                    <BookmarkPlus className="h-5 w-5 text-primary" />
+                    <section className="rounded-lg border border-border bg-card">
+                        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
+                            <div className="min-w-0">
+                                <h3 className="flex items-center gap-2 text-sm font-medium">
+                                    <BookmarkPlus className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                                     {t("savedTemplatesTitle")}
-                                </CardTitle>
-                                <CardDescription>{t("savedTemplatesDesc")}</CardDescription>
+                                </h3>
+                                <p className="mt-0.5 text-xs text-muted-foreground">{t("savedTemplatesDesc")}</p>
                             </div>
-                            <Button size="sm" onClick={() => { setActiveTab("new"); setSaveTemplateOpen(true); }} className="gap-1.5">
-                                <Plus className="h-4 w-4" />
+                            <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => { setActiveTab("new"); setSaveTemplateOpen(true); }}
+                                className="h-11 gap-1.5 shadow-none sm:h-9"
+                            >
+                                <Plus className="h-4 w-4" aria-hidden="true" />
                                 {t("saveAsTemplate")}
                             </Button>
-                        </CardHeader>
-                        <CardContent>
-                            {templatesLoading ? (
-                                <div className="flex items-center justify-center py-12">
-                                    <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
+                        </div>
+                        <div className="space-y-4 px-4 py-4">
+                            {/* Search + filter */}
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                                <div className="relative flex-1">
+                                    <Search
+                                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                                        aria-hidden="true"
+                                    />
+                                    <Input
+                                        value={templateQuery}
+                                        onChange={e => { setTemplateQuery(e.target.value); setTemplateOffset(0); }}
+                                        placeholder="Cari nama atau isi template"
+                                        aria-label="Cari template"
+                                        className="h-11 pl-9 sm:h-9"
+                                    />
                                 </div>
-                            ) : templates.length === 0 ? (
-                                <div className="text-center py-12 text-muted-foreground space-y-3">
-                                    <BookmarkPlus className="h-10 w-10 mx-auto opacity-40" />
-                                    <p className="text-sm">{t("noTemplates")}</p>
-                                </div>
-                            ) : (
-                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                    {templates.map(tmpl => (
-                                        <div
-                                            key={tmpl.id}
-                                            className="p-4 rounded-xl border bg-card hover:border-primary/50 transition-all flex flex-col justify-between space-y-3 shadow-xs"
+                                <div className="flex items-center gap-2">
+                                    <Select
+                                        value={templateType}
+                                        onValueChange={value => { setTemplateType(value); setTemplateOffset(0); }}
+                                    >
+                                        <SelectTrigger className="h-11 flex-1 text-xs sm:h-9 sm:w-[170px] sm:flex-none" aria-label="Filter tipe template">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="all" className="text-xs">{tCommon("all")}</SelectItem>
+                                            {messageTypeOptions.map(opt => (
+                                                <SelectItem key={opt.type} value={opt.type} className="text-xs">
+                                                    {opt.label}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    {(templateQuery || templateType !== "all") && (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="icon"
+                                            onClick={() => { setTemplateQuery(""); setTemplateType("all"); setTemplateOffset(0); }}
+                                            aria-label="Reset filter"
+                                            title="Reset filter"
+                                            className="h-11 w-11 shrink-0 shadow-none sm:h-9 sm:w-9"
                                         >
-                                            <div className="space-y-2">
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <h3 className="font-semibold text-sm line-clamp-1">{tmpl.name}</h3>
-                                                    <Badge variant="outline" className="text-[11px] uppercase shrink-0">
-                                                        {tmpl.type}
-                                                    </Badge>
-                                                </div>
-                                                <p className="text-xs text-muted-foreground line-clamp-3">
-                                                    {tmpl.message || (tmpl.interactiveData?.body || tmpl.fileName || `[${tmpl.type} template]`)}
-                                                </p>
-                                                {tmpl.fileName && (
-                                                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                                                        <Paperclip className="h-3 w-3" />
-                                                        <span className="truncate">{tmpl.fileName}</span>
-                                                    </div>
-                                                )}
-                                                {tmpl.interactiveData?.buttons && (
-                                                    <div className="flex flex-wrap gap-1 pt-1">
-                                                        {tmpl.interactiveData.buttons.slice(0, 3).map((b: any, idx: number) => (
-                                                            <span key={idx} className="text-[10px] bg-muted px-2 py-0.5 rounded text-muted-foreground">
-                                                                {b.displayText}
-                                                            </span>
-                                                        ))}
-                                                    </div>
-                                                )}
-                                            </div>
+                                            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                                        </Button>
+                                    )}
+                                </div>
+                            </div>
 
-                                            <div className="flex items-center justify-between pt-2 border-t text-xs">
-                                                <span className="text-muted-foreground text-[11px]">
-                                                    {new Date(tmpl.createdAt).toLocaleDateString()}
-                                                </span>
-                                                <div className="flex items-center gap-1.5">
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        className="h-8 text-xs text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20"
-                                                        onClick={() => handleDeleteTemplate(tmpl.id)}
-                                                    >
-                                                        <Trash2 className="h-3.5 w-3.5" />
-                                                    </Button>
-                                                    <Button
-                                                        size="sm"
-                                                        className="h-8 text-xs gap-1"
-                                                        onClick={() => applySavedTemplate(tmpl)}
-                                                    >
-                                                        <Send className="h-3 w-3" />
-                                                        {t("useTemplate")}
-                                                    </Button>
-                                                </div>
-                                            </div>
-                                        </div>
+                            {templatesLoading ? (
+                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                                    {[0, 1, 2].map(i => (
+                                        <div key={i} className="h-36 rounded-lg border border-border bg-muted/40" />
                                     ))}
                                 </div>
+                            ) : templates.length === 0 ? (
+                                <div className="flex flex-col items-center gap-2 py-12 text-center text-muted-foreground">
+                                    <BookmarkPlus className="h-8 w-8 opacity-50" aria-hidden="true" />
+                                    <p className="text-sm">
+                                        {templateSearch || templateType !== "all"
+                                            ? "Tidak ada template yang cocok dengan filter."
+                                            : t("noTemplates")}
+                                    </p>
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                                        {templates.map(tmpl => (
+                                            <article
+                                                key={tmpl.id}
+                                                className="flex flex-col justify-between gap-3 rounded-lg border border-border bg-background p-3"
+                                            >
+                                                <div className="space-y-2">
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <h4 className="min-w-0 flex-1 truncate text-sm font-medium">{tmpl.name}</h4>
+                                                        <Chip>{TYPE_LABELS[tmpl.type] || tmpl.type}</Chip>
+                                                    </div>
+                                                    <p className="line-clamp-3 text-xs text-muted-foreground">
+                                                        {tmpl.message || (tmpl.interactiveData?.body || tmpl.fileName || `Template ${TYPE_LABELS[tmpl.type] || tmpl.type}`)}
+                                                    </p>
+                                                    {tmpl.fileName && (
+                                                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                                            <Paperclip className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                                            <span className="min-w-0 truncate font-mono">{tmpl.fileName}</span>
+                                                        </div>
+                                                    )}
+                                                    {tmpl.interactiveData?.buttons && (
+                                                        <div className="flex flex-wrap gap-1 pt-1">
+                                                            {tmpl.interactiveData.buttons.slice(0, 3).map((b: any, idx: number) => (
+                                                                <span key={idx} className="rounded-sm border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                                                                    {b.displayText}
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                                                    <span className="font-mono text-xs tnum text-muted-foreground">
+                                                        {new Date(tmpl.createdAt).toLocaleDateString()}
+                                                    </span>
+                                                    <div className="flex items-center gap-1">
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            aria-label={`${t("deleteTemplate")}: ${tmpl.name}`}
+                                                            title={t("deleteTemplate")}
+                                                            className="h-11 w-11 text-muted-foreground shadow-none hover:text-destructive sm:h-9 sm:w-9"
+                                                            onClick={() => handleDeleteTemplate(tmpl.id)}
+                                                        >
+                                                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            className="h-11 gap-1.5 px-3 text-xs shadow-none sm:h-9"
+                                                            onClick={() => applySavedTemplate(tmpl)}
+                                                        >
+                                                            <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                                                            {t("useTemplate")}
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                            </article>
+                                        ))}
+                                    </div>
+
+                                    {templateTotal > TEMPLATE_PAGE_SIZE && (
+                                        <Pager
+                                            offset={templateOffset}
+                                            limit={TEMPLATE_PAGE_SIZE}
+                                            total={templateTotal}
+                                            onPrev={() => setTemplateOffset(Math.max(0, templateOffset - TEMPLATE_PAGE_SIZE))}
+                                            onNext={() => setTemplateOffset(templateOffset + TEMPLATE_PAGE_SIZE)}
+                                            prevLabel={tCommon("previous")}
+                                            nextLabel={tCommon("next")}
+                                        />
+                                    )}
+                                </>
                             )}
-                        </CardContent>
-                    </Card>
+                        </div>
+                    </section>
                 )}
 
                 {/* Tab: History */}
                 {activeTab === "history" && (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <History className="h-5 w-5" />
+                    <section className="rounded-lg border border-border bg-card">
+                        <div className="border-b border-border px-4 py-3">
+                            <h3 className="flex items-center gap-2 text-sm font-medium">
+                                <History className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                                 {t("historyTitle")}
-                            </CardTitle>
-                            <CardDescription>{t("historyPermanent")}</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            {historyLoading ? (
-                                <div className="flex items-center justify-center py-8">
-                                    <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />
+                            </h3>
+                            <p className="mt-0.5 text-xs text-muted-foreground">{t("historyPermanent")}</p>
+                        </div>
+                        <div className="space-y-4 px-4 py-4">
+                            {/* Search + filter */}
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                                <div className="relative flex-1">
+                                    <Search
+                                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                                        aria-hidden="true"
+                                    />
+                                    <Input
+                                        value={historyQuery}
+                                        onChange={e => { setHistoryQuery(e.target.value); setHistoryOffset(0); }}
+                                        placeholder="Cari isi pesan kampanye"
+                                        aria-label="Cari riwayat kampanye"
+                                        className="h-11 pl-9 sm:h-9"
+                                    />
                                 </div>
-                            ) : history.length === 0 ? (
-                                <div className="text-center py-8 text-muted-foreground">
-                                    <p className="text-sm">{t("noHistoryShort")}</p>
-                                </div>
-                            ) : (
-                                <div className="space-y-2">
-                                    {history.map(log => (
-                                        <div key={log.id}
-                                            className="flex items-center gap-4 p-3 rounded-lg border hover:bg-muted/30 transition-colors"
+                                <div className="flex items-center gap-2">
+                                    <Select
+                                        value={historyStatus}
+                                        onValueChange={value => { setHistoryStatus(value); setHistoryOffset(0); }}
+                                    >
+                                        <SelectTrigger className="h-11 flex-1 text-xs sm:h-9 sm:w-[130px] sm:flex-none" aria-label="Filter status kampanye">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="all" className="text-xs">Semua status</SelectItem>
+                                            <SelectItem value="completed" className="text-xs">Selesai</SelectItem>
+                                            <SelectItem value="running" className="text-xs">Berjalan</SelectItem>
+                                            <SelectItem value="failed" className="text-xs">Ada gagal</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <Select
+                                        value={historyType}
+                                        onValueChange={value => { setHistoryType(value); setHistoryOffset(0); }}
+                                    >
+                                        <SelectTrigger className="h-11 flex-1 text-xs sm:h-9 sm:w-[130px] sm:flex-none" aria-label="Filter tipe pesan">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="all" className="text-xs">Semua tipe</SelectItem>
+                                            {messageTypeOptions.map(opt => (
+                                                <SelectItem key={opt.type} value={opt.type} className="text-xs">
+                                                    {opt.label}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    {(historyQuery || historyStatus !== "all" || historyType !== "all") && (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="icon"
+                                            onClick={() => {
+                                                setHistoryQuery("");
+                                                setHistoryStatus("all");
+                                                setHistoryType("all");
+                                                setHistoryOffset(0);
+                                            }}
+                                            aria-label="Reset filter"
+                                            title="Reset filter"
+                                            className="h-11 w-11 shrink-0 shadow-none sm:h-9 sm:w-9"
                                         >
-                                            {/* Status icon */}
-                                            <div className="shrink-0">
-                                                {log.status === "completed" ? (
-                                                    log.failed === 0
-                                                        ? <CheckCircle2 className="h-8 w-8 text-green-500" />
-                                                        : <AlertTriangle className="h-8 w-8 text-yellow-500" />
-                                                ) : (
-                                                    <Radio className="h-8 w-8 text-blue-500 animate-pulse" />
-                                                )}
-                                            </div>
+                                            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                                        </Button>
+                                    )}
+                                </div>
+                            </div>
 
-                                            {/* Info */}
-                                            <div className="flex-1 min-w-0">
-                                                <div className="flex items-center gap-2">
-                                                    <Badge variant="outline" className="text-[10px] uppercase font-mono">
-                                                        {log.type || "text"}
-                                                    </Badge>
-                                                    <p className="text-sm font-medium truncate">{log.message}</p>
-                                                </div>
-                                                <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
-                                                    <span className="flex items-center gap-1">
-                                                        <CheckCircle2 className="h-3 w-3 text-green-500" /> {log.sent}
-                                                    </span>
-                                                    <span className="flex items-center gap-1">
-                                                        <XCircle className="h-3 w-3 text-red-500" /> {log.failed}
-                                                    </span>
-                                                    <span className="flex items-center gap-1">
-                                                        <Calendar className="h-3 w-3" /> {formatTime(log.startedAt)}
-                                                    </span>
-                                                </div>
-                                            </div>
-
-                                            {/* View button */}
-                                            <Button variant="ghost" size="sm" className="shrink-0" onClick={() => openDetail(log)}>
-                                                <Eye className="h-4 w-4 mr-1" /> {t("detailButton")}
-                                            </Button>
-                                        </div>
+                            {historyLoading ? (
+                                <div className="space-y-2">
+                                    {[0, 1, 2].map(i => (
+                                        <div key={i} className="h-16 rounded-md border border-border bg-muted/40" />
                                     ))}
                                 </div>
+                            ) : history.length === 0 ? (
+                                <div className="flex flex-col items-center gap-2 py-12 text-center text-muted-foreground">
+                                    <History className="h-8 w-8 opacity-50" aria-hidden="true" />
+                                    <p className="text-sm">
+                                        {historySearch || historyStatus !== "all" || historyType !== "all"
+                                            ? "Tidak ada kampanye yang cocok dengan filter."
+                                            : t("noHistoryShort")}
+                                    </p>
+                                </div>
+                            ) : (
+                                <>
+                                    <ul className="divide-y divide-border rounded-md border border-border">
+                                        {history.map(log => {
+                                            const running = log.status !== "completed";
+                                            const led = running
+                                                ? "led-live"
+                                                : log.failed > 0
+                                                    ? "led-warn"
+                                                    : "led-live";
+                                            return (
+                                                <li
+                                                    key={log.id}
+                                                    className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center"
+                                                >
+                                                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                                                        <span className={`led mt-1.5 ${led}`} aria-hidden="true" />
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="flex items-center gap-2">
+                                                                <Chip>{TYPE_LABELS[log.type || "text"] || log.type || "text"}</Chip>
+                                                                <p className="min-w-0 flex-1 truncate text-sm">{log.message}</p>
+                                                            </div>
+                                                            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                                                                <span className="tnum">
+                                                                    {t("sent")} <span className="font-mono text-foreground">{log.sent}</span>
+                                                                </span>
+                                                                <span className="tnum">
+                                                                    {t("failed")} <span className="font-mono text-foreground">{log.failed}</span>
+                                                                </span>
+                                                                <span className="tnum">
+                                                                    {t("total")} <span className="font-mono text-foreground">{log.total}</span>
+                                                                </span>
+                                                                <span className="font-mono tnum">{formatTime(log.startedAt)}</span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-11 w-full shrink-0 gap-1.5 shadow-none sm:h-9 sm:w-auto"
+                                                        onClick={() => openDetail(log)}
+                                                    >
+                                                        <Eye className="h-4 w-4" aria-hidden="true" />
+                                                        {t("detailButton")}
+                                                    </Button>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+
+                                    {historyTotal > HISTORY_PAGE_SIZE && (
+                                        <Pager
+                                            offset={historyOffset}
+                                            limit={HISTORY_PAGE_SIZE}
+                                            total={historyTotal}
+                                            onPrev={() => setHistoryOffset(Math.max(0, historyOffset - HISTORY_PAGE_SIZE))}
+                                            onNext={() => setHistoryOffset(historyOffset + HISTORY_PAGE_SIZE)}
+                                            prevLabel={tCommon("previous")}
+                                            nextLabel={tCommon("next")}
+                                        />
+                                    )}
+                                </>
                             )}
-                        </CardContent>
-                    </Card>
+                        </div>
+                    </section>
                 )}
 
-                {/* Detail Modal */}
+                {/* Detail */}
                 <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
-                    <DialogContent className="max-w-2xl max-h-[85vh] overflow-hidden flex flex-col">
+                    <DialogContent className="flex max-h-[88vh] flex-col gap-4 overflow-hidden rounded-xl p-4 sm:max-w-2xl sm:p-6">
                         <DialogHeader>
-                            <DialogTitle className="flex items-center gap-2">
-                                {selectedLog?.status === "completed"
-                                    ? <CheckCircle2 className="h-5 w-5 text-green-500" />
-                                    : <Radio className="h-5 w-5 text-blue-500 animate-pulse" />
-                                }
+                            <DialogTitle className="flex items-center gap-2 text-base">
+                                <span
+                                    className={`led ${selectedLog?.status === "completed" ? (selectedLog.failed > 0 ? "led-warn" : "led-live") : "led-live"}`}
+                                    aria-hidden="true"
+                                />
                                 {t("detailTitle")}
                             </DialogTitle>
                         </DialogHeader>
 
-                        {detailLoading ? (
-                            <div className="flex items-center justify-center py-8">
-                                <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />
-                            </div>
-                        ) : selectedLog ? (
-                            <div className="flex flex-col gap-4 overflow-hidden min-h-0">
-                                {/* Summary stats */}
-                                <div className="grid grid-cols-3 gap-3">
-                                    <div className="bg-muted/30 rounded-lg p-3 text-center border">
-                                        <div className="text-xl font-bold text-green-600">{selectedLog.sent}</div>
+                        {selectedLog && (
+                            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+                                {/* Summary */}
+                                <div className="grid shrink-0 grid-cols-3 divide-x divide-border rounded-md border border-border">
+                                    <div className="px-3 py-2.5">
                                         <div className="text-xs text-muted-foreground">{t("sent")}</div>
+                                        <div className="font-mono text-lg tnum">{selectedLog.sent}</div>
                                     </div>
-                                    <div className="bg-muted/30 rounded-lg p-3 text-center border">
-                                        <div className="text-xl font-bold text-red-500">{selectedLog.failed}</div>
+                                    <div className="px-3 py-2.5">
                                         <div className="text-xs text-muted-foreground">{t("failed")}</div>
+                                        <div className="font-mono text-lg tnum">{selectedLog.failed}</div>
                                     </div>
-                                    <div className="bg-muted/30 rounded-lg p-3 text-center border">
-                                        <div className="text-xl font-bold">{selectedLog.total}</div>
+                                    <div className="px-3 py-2.5">
                                         <div className="text-xs text-muted-foreground">{t("total")}</div>
+                                        <div className="font-mono text-lg tnum">{selectedLog.total}</div>
                                     </div>
                                 </div>
 
-                                {/* Message & Payload Info */}
-                                <div className="bg-muted/30 rounded-lg p-3 space-y-2 border">
-                                    <div className="flex items-center justify-between">
-                                        <Badge variant="outline" className="text-xs uppercase font-mono">
-                                            {selectedLog.type || "text"}
-                                        </Badge>
+                                {/* Message */}
+                                <div className="shrink-0 space-y-2 rounded-md border border-border bg-muted/40 p-3">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <Chip>{TYPE_LABELS[selectedLog.type || "text"] || selectedLog.type || "text"}</Chip>
                                         {selectedLog.mediaUrl && (
                                             <a
                                                 href={selectedLog.mediaUrl}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="text-xs text-primary hover:underline flex items-center gap-1"
+                                                className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
                                             >
-                                                <ExternalLink className="h-3 w-3" />
-                                                {selectedLog.fileName || "View Attachment"}
+                                                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                                <span className="truncate">{selectedLog.fileName || "Lihat lampiran"}</span>
                                             </a>
                                         )}
                                     </div>
 
-                                    {/* Media preview if image or video */}
                                     {selectedLog.mediaUrl && selectedLog.type === "image" && (
-                                        <div className="max-h-48 overflow-hidden rounded bg-black/5 flex items-center justify-center">
+                                        <div className="flex max-h-32 items-center justify-center overflow-hidden rounded-md border border-border bg-background">
                                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                                            <img src={selectedLog.mediaUrl} alt="Broadcast Media" className="max-h-48 object-contain" />
+                                            <img src={selectedLog.mediaUrl} alt="Lampiran broadcast" className="max-h-32 object-contain" />
                                         </div>
                                     )}
 
-                                    <p className="text-sm whitespace-pre-wrap break-words">{selectedLog.message}</p>
+                                    <p className="styled-scrollbar max-h-28 overflow-y-auto whitespace-pre-wrap break-words text-sm">
+                                        {selectedLog.message}
+                                    </p>
 
-                                    {/* Interactive buttons breakdown */}
                                     {selectedLog.interactiveData?.buttons && (
-                                        <div className="pt-2 border-t space-y-1">
-                                            <p className="text-[11px] font-semibold text-muted-foreground uppercase">{t("buttonsLabel")}:</p>
+                                        <div className="space-y-1 border-t border-border pt-2">
+                                            <p className="text-[11px] text-muted-foreground">{t("buttonsLabel")}</p>
                                             <div className="flex flex-wrap gap-1">
                                                 {selectedLog.interactiveData.buttons.map((btn: any, idx: number) => (
-                                                    <span key={idx} className="text-xs px-2 py-1 bg-background rounded border font-medium">
+                                                    <span key={idx} className="rounded-sm border border-border bg-background px-2 py-0.5 text-xs">
                                                         {btn.displayText}
                                                     </span>
                                                 ))}
@@ -1466,52 +1817,114 @@ export default function BroadcastPage() {
                                     )}
                                 </div>
 
-                                {/* Time */}
-                                <div className="flex gap-4 text-xs text-muted-foreground">
-                                    <span>{t("started")} {formatTime(selectedLog.startedAt)}</span>
-                                    {selectedLog.completedAt && <span>{t("completed")} {formatTime(selectedLog.completedAt)}</span>}
+                                {/* Times */}
+                                <div className="flex shrink-0 flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                                    <span>
+                                        {t("started")} <span className="font-mono tnum">{formatTime(selectedLog.startedAt)}</span>
+                                    </span>
+                                    {selectedLog.completedAt && (
+                                        <span>
+                                            {t("completed")} <span className="font-mono tnum">{formatTime(selectedLog.completedAt)}</span>
+                                        </span>
+                                    )}
                                 </div>
 
-                                {/* Recipients list */}
-                                {selectedLog.recipients && selectedLog.recipients.length > 0 && (
-                                    <div className="flex-1 overflow-y-auto min-h-0 border rounded-lg p-2">
-                                        <h4 className="text-xs font-semibold mb-2">{t("recipients")} ({selectedLog.recipients.length})</h4>
-                                        <div className="space-y-1">
-                                            {selectedLog.recipients.map(r => (
-                                                <div key={r.id}
-                                                    className={`flex items-center justify-between gap-2 text-xs py-1.5 px-2 rounded ${
-                                                        r.status === "sent" ? "bg-green-500/5" :
-                                                        r.status === "failed" ? "bg-red-500/5" : "bg-muted/30"
-                                                    }`}
-                                                >
-                                                    <span className="font-mono truncate">{formatJid(r.jid)}</span>
-                                                    <div className="flex items-center gap-2 shrink-0">
-                                                        <span className={`px-1.5 py-0.5 rounded font-medium ${
-                                                            r.status === "sent" ? "text-green-600 bg-green-500/10" :
-                                                            r.status === "failed" ? "text-red-500 bg-red-500/10" : "text-muted-foreground bg-muted/50"
-                                                        }`}>
-                                                            {r.status}
-                                                        </span>
+                                {/* Recipients */}
+                                <div className="flex min-h-0 flex-1 flex-col gap-2">
+                                    <h4 className="text-xs font-medium">
+                                        {t("recipients")}{" "}
+                                        <span className="font-mono tnum text-muted-foreground">({detailTotal})</span>
+                                    </h4>
+
+                                    <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+                                        <div className="relative flex-1">
+                                            <Search
+                                                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                                                aria-hidden="true"
+                                            />
+                                            <Input
+                                                value={detailQuery}
+                                                onChange={e => { setDetailQuery(e.target.value); setDetailOffset(0); }}
+                                                placeholder="Cari nomor atau pesan galat"
+                                                aria-label="Cari penerima"
+                                                className="h-11 pl-8 text-xs sm:h-9"
+                                            />
+                                        </div>
+                                        <Select
+                                            value={detailStatus}
+                                            onValueChange={value => { setDetailStatus(value); setDetailOffset(0); }}
+                                        >
+                                            <SelectTrigger className="h-11 text-xs sm:h-9 sm:w-[130px]" aria-label="Filter status penerima">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="all" className="text-xs">Semua status</SelectItem>
+                                                <SelectItem value="sent" className="text-xs">Terkirim</SelectItem>
+                                                <SelectItem value="failed" className="text-xs">Gagal</SelectItem>
+                                                <SelectItem value="pending" className="text-xs">Menunggu</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+
+                                    <div className="styled-scrollbar divide-y divide-border min-h-[96px] flex-1 overflow-y-auto rounded-md border border-border">
+                                        {detailLoading ? (
+                                            <div className="space-y-2 p-2">
+                                                {[0, 1, 2].map(i => (
+                                                    <div key={i} className="h-8 rounded-sm bg-muted/60" />
+                                                ))}
+                                            </div>
+                                        ) : selectedLog.recipients && selectedLog.recipients.length > 0 ? (
+                                            selectedLog.recipients.map(r => (
+                                                <div key={r.id} className="flex items-center justify-between gap-2 px-2 py-2 text-xs">
+                                                    <div className="flex min-w-0 items-center gap-2">
+                                                        <span
+                                                            className={`led ${r.status === "sent" ? "led-live" : r.status === "failed" ? "led-error" : "led-idle"}`}
+                                                            aria-hidden="true"
+                                                        />
+                                                        <span className="truncate font-mono">{formatJid(r.jid)}</span>
+                                                    </div>
+                                                    <div className="flex shrink-0 items-center gap-2">
                                                         {r.error && (
-                                                            <span className="text-red-500 max-w-[200px] truncate" title={r.error}>{r.error}</span>
+                                                            <span className="max-w-[110px] truncate text-destructive sm:max-w-[200px]" title={r.error}>
+                                                                {r.error}
+                                                            </span>
                                                         )}
+                                                        <span className="text-muted-foreground">{r.status}</span>
                                                     </div>
                                                 </div>
-                                            ))}
-                                        </div>
+                                            ))
+                                        ) : (
+                                            <p className="px-3 py-6 text-center text-xs text-muted-foreground">
+                                                {detailSearch || detailStatus !== "all"
+                                                    ? "Tidak ada penerima yang cocok dengan filter."
+                                                    : "Belum ada data penerima."}
+                                            </p>
+                                        )}
                                     </div>
-                                )}
+
+                                    {detailTotal > DETAIL_PAGE_SIZE && (
+                                        <Pager
+                                            offset={detailOffset}
+                                            limit={DETAIL_PAGE_SIZE}
+                                            total={detailTotal}
+                                            onPrev={() => setDetailOffset(Math.max(0, detailOffset - DETAIL_PAGE_SIZE))}
+                                            onNext={() => setDetailOffset(detailOffset + DETAIL_PAGE_SIZE)}
+                                            prevLabel={tCommon("previous")}
+                                            nextLabel={tCommon("next")}
+                                        />
+                                    )}
+                                </div>
                             </div>
-                        ) : null}
+                        )}
                     </DialogContent>
                 </Dialog>
 
-                {/* Save Broadcast Template Dialog */}
+                {/* Save template */}
                 <Dialog open={saveTemplateOpen} onOpenChange={setSaveTemplateOpen}>
-                    <DialogContent className="max-w-md">
+                    <DialogContent className="rounded-xl p-4 sm:max-w-md sm:p-6">
                         <DialogHeader>
-                            <DialogTitle className="flex items-center gap-2">
-                                <BookmarkPlus className="h-5 w-5 text-primary" />
+                            <DialogTitle className="flex items-center gap-2 text-base">
+                                <BookmarkPlus className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                                 {t("saveTemplateDialogTitle")}
                             </DialogTitle>
                         </DialogHeader>
@@ -1521,61 +1934,80 @@ export default function BroadcastPage() {
                                 <Input
                                     id="templateName"
                                     placeholder={t("templateNamePlaceholder")}
+                                    className="h-11 sm:h-9"
                                     value={templateName}
                                     onChange={e => setTemplateName(e.target.value)}
                                     autoFocus
                                 />
                             </div>
-                            <div className="text-xs text-muted-foreground bg-muted/40 p-3 rounded-lg border space-y-1">
-                                <p className="font-semibold text-foreground">Detail Template:</p>
-                                <p>• Tipe: <span className="font-mono uppercase font-semibold">{messageType}</span></p>
-                                {selectedFile && <p>• File: {selectedFile.name}</p>}
-                                {mediaUrl && <p>• URL: {mediaUrl}</p>}
+                            <div className="space-y-1.5 rounded-md border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
+                                <p className="font-medium text-foreground">Detail template</p>
+                                <div className="flex items-center justify-between gap-3">
+                                    <span>{t("typeLabel")}</span>
+                                    <span className="font-mono uppercase text-foreground">{messageType}</span>
+                                </div>
+                                {selectedFile && (
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span>File</span>
+                                        <span className="truncate font-mono text-foreground">{selectedFile.name}</span>
+                                    </div>
+                                )}
+                                {mediaUrl && (
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span>URL</span>
+                                        <span className="truncate font-mono text-foreground">{mediaUrl}</span>
+                                    </div>
+                                )}
                                 {messageType === "interactive" && buttons.length > 0 && (
-                                    <p>• Tombol: {buttons.length} tombol aktif</p>
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span>{t("buttonsLabel")}</span>
+                                        <span className="font-mono tnum text-foreground">{buttons.length}</span>
+                                    </div>
                                 )}
                             </div>
                         </div>
-                        <DialogFooter>
-                            <Button variant="outline" onClick={() => setSaveTemplateOpen(false)}>
+                        <DialogFooter className="gap-2">
+                            <Button type="button" variant="outline" className="h-11 shadow-none sm:h-9" onClick={() => setSaveTemplateOpen(false)}>
                                 {tCommon("cancel")}
                             </Button>
-                            <Button onClick={handleSaveTemplate} disabled={savingTemplate || !templateName.trim()}>
-                                {savingTemplate ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <BookmarkPlus className="mr-2 h-4 w-4" />}
+                            <Button type="button" className="h-11 shadow-none sm:h-9" onClick={handleSaveTemplate} disabled={savingTemplate || !templateName.trim()}>
+                                {savingTemplate
+                                    ? <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                                    : <BookmarkPlus className="h-4 w-4" aria-hidden="true" />}
                                 {t("saveTemplateBtn")}
                             </Button>
                         </DialogFooter>
                     </DialogContent>
                 </Dialog>
 
-                {/* Import Broadcast Recipients Dialog */}
+                {/* Import recipients */}
                 <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
-                    <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col p-6 overflow-hidden">
-                        <DialogHeader className="pb-2">
-                            <DialogTitle className="flex items-center gap-2 text-lg">
-                                <FileSpreadsheet className="h-5 w-5 text-primary" />
+                    <DialogContent className="flex max-h-[90vh] flex-col gap-4 overflow-hidden rounded-xl p-4 sm:max-w-2xl sm:p-6">
+                        <DialogHeader>
+                            <DialogTitle className="flex items-center gap-2 text-base">
+                                <FileSpreadsheet className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
                                 {t("importDialogTitle")}
                             </DialogTitle>
                             <p className="text-xs text-muted-foreground">{t("importDialogDesc")}</p>
                         </DialogHeader>
 
-                        <div className="flex-1 overflow-y-auto space-y-4 py-1 pr-1">
-                            {/* Format Template Guide Card */}
-                            <div className="bg-muted/40 rounded-lg p-3 border space-y-2">
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                    <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                                        <Table className="h-4 w-4 text-primary" />
-                                        <span>{t("templateGuideTitle")}</span>
-                                    </div>
-                                    <div className="flex items-center gap-1.5">
+                        <div className="styled-scrollbar -mr-1 flex-1 space-y-4 overflow-y-auto pr-1">
+                            {/* Column guide */}
+                            <div className="space-y-2 rounded-md border border-border bg-muted/40 p-3">
+                                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                                    <span className="flex items-center gap-1.5 text-xs font-medium">
+                                        <Table className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                        {t("templateGuideTitle")}
+                                    </span>
+                                    <div className="flex flex-wrap items-center gap-1.5">
                                         <Button
                                             type="button"
                                             variant="outline"
                                             size="sm"
                                             onClick={handleDownloadTemplate}
-                                            className="h-7 text-xs px-2 gap-1"
+                                            className="h-11 gap-1 px-2.5 text-xs shadow-none sm:h-9"
                                         >
-                                            <Download className="h-3 w-3" />
+                                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
                                             {t("downloadTemplate")}
                                         </Button>
                                         <Button
@@ -1583,55 +2015,56 @@ export default function BroadcastPage() {
                                             variant="ghost"
                                             size="sm"
                                             onClick={handleCopyTemplate}
-                                            className="h-7 text-xs px-2 gap-1 text-muted-foreground hover:text-foreground"
+                                            className="h-11 gap-1 px-2.5 text-xs text-muted-foreground shadow-none hover:text-foreground sm:h-9"
                                         >
-                                            <Copy className="h-3 w-3" />
+                                            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                                             {t("copyTemplate")}
                                         </Button>
                                     </div>
                                 </div>
 
-                                <div className="text-[11px] text-muted-foreground space-y-0.5">
-                                    <p className="text-foreground font-medium">{t("templateGuideSubtitle")}</p>
-                                    <p>• <span className="font-semibold text-foreground">nomor / phone</span> (Wajib): {t("colPhoneDesc")}</p>
-                                    <p>• <span className="font-semibold text-foreground">nama / name</span> (Opsional): {t("colNameDesc")}</p>
-                                    <p>• <span className="font-semibold text-foreground">catatan / notes</span> (Opsional): {t("colNotesDesc")}</p>
+                                <div className="space-y-1 text-[11px] text-muted-foreground">
+                                    <p className="font-medium text-foreground">{t("templateGuideSubtitle")}</p>
+                                    <p><span className="font-medium text-foreground">nomor / phone</span> (wajib): {t("colPhoneDesc")}</p>
+                                    <p><span className="font-medium text-foreground">nama / name</span> (opsional): {t("colNameDesc")}</p>
+                                    <p><span className="font-medium text-foreground">catatan / notes</span> (opsional): {t("colNotesDesc")}</p>
                                 </div>
 
-                                {/* Example Preview */}
-                                <div className="bg-background rounded border p-2 font-mono text-[11px] text-muted-foreground overflow-x-auto">
-                                    <div className="text-primary font-semibold">nomor,nama,catatan</div>
-                                    <div>6281234567890,&quot;Budi Santoso&quot;,&quot;Pelanggan Prioritas&quot;</div>
-                                    <div>6289876543210,&quot;Siti Aminah&quot;,&quot;Pesanan Grosir #1024&quot;</div>
-                                    <div>085712345678,&quot;Ahmad Fauzi&quot;,&quot;Follow-up Penawaran&quot;</div>
+                                <div className="styled-scrollbar overflow-x-auto rounded-sm border border-border bg-background p-2 font-mono text-[11px] text-muted-foreground">
+                                    <div className="text-foreground">nomor,nama,catatan</div>
+                                    <div className="whitespace-nowrap">6281234567890,&quot;Budi Santoso&quot;,&quot;Pelanggan Prioritas&quot;</div>
+                                    <div className="whitespace-nowrap">6289876543210,&quot;Siti Aminah&quot;,&quot;Pesanan Grosir #1024&quot;</div>
+                                    <div className="whitespace-nowrap">085712345678,&quot;Ahmad Fauzi&quot;,&quot;Follow-up Penawaran&quot;</div>
                                 </div>
                             </div>
 
-                            {/* Input Method Switch: File vs Paste */}
+                            {/* Input method */}
                             <div className="space-y-3">
-                                <div className="flex gap-1 bg-muted/60 p-1 rounded-md w-fit">
+                                <div className="flex w-fit items-center rounded-md border border-border bg-muted/40 p-0.5">
                                     <button
                                         type="button"
                                         onClick={() => setImportTab("file")}
-                                        className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded transition-all ${
+                                        aria-pressed={importTab === "file"}
+                                        className={`flex h-11 items-center gap-1.5 rounded-sm px-3 text-xs transition-colors sm:h-9 ${
                                             importTab === "file"
-                                                ? "bg-background shadow-xs text-foreground"
+                                                ? "bg-card text-foreground"
                                                 : "text-muted-foreground hover:text-foreground"
                                         }`}
                                     >
-                                        <FileUp className="h-3.5 w-3.5" />
+                                        <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
                                         {t("tabUploadFile")}
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setImportTab("paste")}
-                                        className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded transition-all ${
+                                        aria-pressed={importTab === "paste"}
+                                        className={`flex h-11 items-center gap-1.5 rounded-sm px-3 text-xs transition-colors sm:h-9 ${
                                             importTab === "paste"
-                                                ? "bg-background shadow-xs text-foreground"
+                                                ? "bg-card text-foreground"
                                                 : "text-muted-foreground hover:text-foreground"
                                         }`}
                                     >
-                                        <FileText className="h-3.5 w-3.5" />
+                                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                                         {t("tabPasteText")}
                                     </button>
                                 </div>
@@ -1643,12 +2076,14 @@ export default function BroadcastPage() {
                                             type="file"
                                             accept=".csv,.txt,text/csv,text/plain"
                                             className="hidden"
+                                            aria-label={t("tabUploadFile")}
                                             onChange={e => {
                                                 const file = e.target.files?.[0];
                                                 if (file) handleFileImport(file);
                                             }}
                                         />
-                                        <div
+                                        <button
+                                            type="button"
                                             onClick={() => importFileInputRef.current?.click()}
                                             onDragOver={e => { e.preventDefault(); setIsDragOverImport(true); }}
                                             onDragLeave={() => setIsDragOverImport(false)}
@@ -1658,87 +2093,110 @@ export default function BroadcastPage() {
                                                 const file = e.dataTransfer.files?.[0];
                                                 if (file) handleFileImport(file);
                                             }}
-                                            className={`border-2 border-dashed rounded-lg p-5 text-center cursor-pointer transition-all ${
+                                            className={`flex w-full flex-col items-center gap-1 rounded-lg border border-dashed px-4 py-5 text-center transition-colors ${
                                                 isDragOverImport
-                                                    ? "border-primary bg-primary/10"
-                                                    : "border-muted-foreground/30 hover:border-primary/50 hover:bg-muted/30"
+                                                    ? "border-primary bg-primary/5"
+                                                    : "border-border hover:border-primary/50 hover:bg-muted/30"
                                             }`}
                                         >
-                                            <FileSpreadsheet className="h-7 w-7 mx-auto text-primary mb-1.5" />
-                                            <p className="text-xs font-medium text-foreground">
-                                                {importFileName ? `File: ${importFileName}` : "Klik untuk memilih file CSV atau seret ke sini"}
-                                            </p>
-                                            <p className="text-[11px] text-muted-foreground mt-0.5">
-                                                Mendukung format .csv atau .txt (koma, titik koma, atau tab)
-                                            </p>
-                                        </div>
+                                            <FileSpreadsheet className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+                                            <span className="text-xs font-medium text-foreground">
+                                                {importFileName ? `File: ${importFileName}` : "Pilih file CSV atau seret ke sini"}
+                                            </span>
+                                            <span className="text-[11px] text-muted-foreground">
+                                                Format .csv atau .txt (koma, titik koma, atau tab)
+                                            </span>
+                                        </button>
                                     </div>
                                 ) : (
                                     <Textarea
                                         placeholder={t("pastePlaceholder")}
-                                        className="font-mono text-xs min-h-[110px]"
+                                        aria-label={t("tabPasteText")}
+                                        className="min-h-[110px] font-mono text-xs"
                                         value={importRawText}
                                         onChange={e => setImportRawText(e.target.value)}
                                     />
                                 )}
                             </div>
 
-                            {/* Parsing Stats & Live Preview */}
+                            {/* Parse result */}
                             {importParseResult && (
-                                <div className="space-y-3 pt-2 border-t">
-                                    <div className="grid grid-cols-4 gap-2 text-center text-xs">
-                                        <div className="bg-muted/40 p-2 rounded border">
-                                            <span className="text-muted-foreground text-[10px] block">{t("importStatsTotal")}</span>
-                                            <span className="font-bold text-sm">{importParseResult.stats.totalRows}</span>
+                                <div className="space-y-3 border-t border-border pt-3">
+                                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                        <div className="rounded-md border border-border bg-card p-2.5">
+                                            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                                <span className="led led-idle" aria-hidden="true" />
+                                                {t("importStatsTotal")}
+                                            </div>
+                                            <div className="mt-1 font-mono text-lg tnum">{importParseResult.stats.totalRows}</div>
                                         </div>
-                                        <div className="bg-green-500/10 p-2 rounded border border-green-500/20">
-                                            <span className="text-green-600 dark:text-green-400 text-[10px] block">{t("importStatsValid")}</span>
-                                            <span className="font-bold text-sm text-green-600 dark:text-green-400">{importParseResult.stats.validCount}</span>
+                                        <div className="rounded-md border border-border bg-card p-2.5">
+                                            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                                <span className="led led-live" aria-hidden="true" />
+                                                {t("importStatsValid")}
+                                            </div>
+                                            <div className="mt-1 font-mono text-lg tnum">{importParseResult.stats.validCount}</div>
                                         </div>
-                                        <div className="bg-yellow-500/10 p-2 rounded border border-yellow-500/20">
-                                            <span className="text-yellow-600 dark:text-yellow-400 text-[10px] block">{t("importStatsDuplicate")}</span>
-                                            <span className="font-bold text-sm text-yellow-600 dark:text-yellow-400">{importParseResult.stats.duplicateCount}</span>
+                                        <div className="rounded-md border border-border bg-card p-2.5">
+                                            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                                <span className="led led-warn" aria-hidden="true" />
+                                                {t("importStatsDuplicate")}
+                                            </div>
+                                            <div className="mt-1 font-mono text-lg tnum">{importParseResult.stats.duplicateCount}</div>
                                         </div>
-                                        <div className="bg-red-500/10 p-2 rounded border border-red-500/20">
-                                            <span className="text-red-600 dark:text-red-400 text-[10px] block">{t("importStatsInvalid")}</span>
-                                            <span className="font-bold text-sm text-red-600 dark:text-red-400">{importParseResult.stats.invalidCount}</span>
+                                        <div className="rounded-md border border-border bg-card p-2.5">
+                                            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                                <span className="led led-error" aria-hidden="true" />
+                                                {t("importStatsInvalid")}
+                                            </div>
+                                            <div className="mt-1 font-mono text-lg tnum">{importParseResult.stats.invalidCount}</div>
                                         </div>
                                     </div>
 
-                                    {/* Preview Table */}
                                     {importParseResult.items.length > 0 && (
-                                        <div className="space-y-1">
-                                            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                                                <span>{t("previewContacts")} (Menampilkan {Math.min(importParseResult.items.length, 6)} baris pertama):</span>
-                                                <Badge variant="outline" className="text-[10px] font-mono">
-                                                    Delimiter: {importParseResult.detectedDelimiter === "\t" ? "TAB" : importParseResult.detectedDelimiter === ";" ? "Semicolon (;)" : "Comma (,)"}
-                                                </Badge>
+                                        <div className="space-y-1.5">
+                                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                                                <span>
+                                                    {t("previewContacts")} ({Math.min(importParseResult.items.length, 6)} baris pertama)
+                                                </span>
+                                                <Chip className="font-mono">
+                                                    {importParseResult.detectedDelimiter === "\t" ? "TAB" : importParseResult.detectedDelimiter === ";" ? "titik koma" : "koma"}
+                                                </Chip>
                                             </div>
-                                            <div className="max-h-36 overflow-y-auto border rounded-md">
-                                                <table className="w-full text-[11px] text-left">
-                                                    <thead className="bg-muted/50 border-b text-muted-foreground text-[10px]">
+                                            <div className="styled-scrollbar max-h-36 overflow-x-auto overflow-y-auto rounded-md border border-border">
+                                                <table className="w-full min-w-[420px] text-left text-[11px]">
+                                                    <thead className="border-b border-border text-[10px] text-muted-foreground">
                                                         <tr>
-                                                            <th className="px-2 py-1">Status</th>
-                                                            <th className="px-2 py-1">WhatsApp JID</th>
-                                                            <th className="px-2 py-1">Nama</th>
-                                                            <th className="px-2 py-1">Catatan</th>
+                                                            <th className="px-2 py-1.5 font-medium">Status</th>
+                                                            <th className="px-2 py-1.5 font-medium">WhatsApp JID</th>
+                                                            <th className="px-2 py-1.5 font-medium">Nama</th>
+                                                            <th className="px-2 py-1.5 font-medium">Catatan</th>
                                                         </tr>
                                                     </thead>
-                                                    <tbody className="divide-y">
+                                                    <tbody className="divide-y divide-border">
                                                         {importParseResult.items.slice(0, 6).map((item, idx) => (
-                                                            <tr key={idx} className={item.isValid ? (item.isDuplicate ? "bg-yellow-50/20" : "") : "bg-red-50/20"}>
-                                                                <td className="px-2 py-1 whitespace-nowrap">
+                                                            <tr key={idx}>
+                                                                <td className="whitespace-nowrap px-2 py-1.5">
                                                                     {!item.isValid ? (
-                                                                        <Badge variant="destructive" className="text-[9px] px-1 py-0">{item.error || "Invalid"}</Badge>
+                                                                        <Chip className="text-destructive">
+                                                                            <span className="led led-error" aria-hidden="true" />
+                                                                            {item.error || "Invalid"}
+                                                                        </Chip>
                                                                     ) : item.isDuplicate ? (
-                                                                        <Badge variant="outline" className="text-[9px] px-1 py-0 text-yellow-600">Duplikat</Badge>
+                                                                        <Chip>
+                                                                            <span className="led led-warn" aria-hidden="true" />
+                                                                            Duplikat
+                                                                        </Chip>
                                                                     ) : (
-                                                                        <Badge variant="secondary" className="text-[9px] px-1 py-0 text-green-600">Valid</Badge>
+                                                                        <Chip>
+                                                                            <span className="led led-live" aria-hidden="true" />
+                                                                            Valid
+                                                                        </Chip>
                                                                     )}
                                                                 </td>
-                                                                <td className="px-2 py-1 font-mono text-[10px]">{item.phone || item.raw}</td>
-                                                                <td className="px-2 py-1 text-muted-foreground truncate max-w-[120px]">{item.name || "-"}</td>
-                                                                <td className="px-2 py-1 text-muted-foreground truncate max-w-[120px]">{item.notes || "-"}</td>
+                                                                <td className="px-2 py-1.5 font-mono text-[10px]">{item.phone || item.raw}</td>
+                                                                <td className="max-w-[120px] truncate px-2 py-1.5 text-muted-foreground">{item.name || "-"}</td>
+                                                                <td className="max-w-[120px] truncate px-2 py-1.5 text-muted-foreground">{item.notes || "-"}</td>
                                                             </tr>
                                                         ))}
                                                     </tbody>
@@ -1750,11 +2208,11 @@ export default function BroadcastPage() {
                             )}
 
                             {/* Options */}
-                            <div className="space-y-2 pt-2 border-t text-xs">
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                    <Label className="text-xs font-semibold">Mode Import:</Label>
-                                    <div className="flex items-center gap-3">
-                                        <label className="flex items-center gap-1.5 cursor-pointer">
+                            <div className="space-y-3 border-t border-border pt-3 text-xs">
+                                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                                    <span className="font-medium">Mode import</span>
+                                    <div className="flex flex-wrap items-center gap-4">
+                                        <label className="flex min-h-11 cursor-pointer items-center gap-2">
                                             <input
                                                 type="radio"
                                                 name="importMode"
@@ -1765,7 +2223,7 @@ export default function BroadcastPage() {
                                             />
                                             <span>{t("importModeAppend")}</span>
                                         </label>
-                                        <label className="flex items-center gap-1.5 cursor-pointer">
+                                        <label className="flex min-h-11 cursor-pointer items-center gap-2">
                                             <input
                                                 type="radio"
                                                 name="importMode"
@@ -1779,35 +2237,42 @@ export default function BroadcastPage() {
                                     </div>
                                 </div>
 
-                                <div className="flex flex-col sm:flex-row gap-3 pt-1">
-                                    <label className="flex items-center gap-2 cursor-pointer">
+                                <div className="flex flex-col gap-1 sm:flex-row sm:gap-6">
+                                    <div className="flex min-h-11 items-center gap-2">
                                         <Switch
+                                            id="import-skip-dup"
                                             checked={importSkipDuplicates}
                                             onCheckedChange={setImportSkipDuplicates}
                                         />
-                                        <span className="text-muted-foreground">{t("importOptionSkipDup")}</span>
-                                    </label>
-                                    <label className="flex items-center gap-2 cursor-pointer">
+                                        <Label htmlFor="import-skip-dup" className="text-xs font-normal text-muted-foreground">
+                                            {t("importOptionSkipDup")}
+                                        </Label>
+                                    </div>
+                                    <div className="flex min-h-11 items-center gap-2">
                                         <Switch
+                                            id="import-format-indo"
                                             checked={importAutoFormatIndo}
                                             onCheckedChange={setImportAutoFormatIndo}
                                         />
-                                        <span className="text-muted-foreground">{t("importOptionFormatIndo")}</span>
-                                    </label>
+                                        <Label htmlFor="import-format-indo" className="text-xs font-normal text-muted-foreground">
+                                            {t("importOptionFormatIndo")}
+                                        </Label>
+                                    </div>
                                 </div>
                             </div>
                         </div>
 
-                        <DialogFooter className="pt-2 border-t mt-auto">
-                            <Button variant="outline" onClick={() => setImportDialogOpen(false)}>
+                        <DialogFooter className="mt-auto gap-2 border-t border-border pt-3">
+                            <Button type="button" variant="outline" className="h-11 shadow-none sm:h-9" onClick={() => setImportDialogOpen(false)}>
                                 {tCommon("cancel")}
                             </Button>
                             <Button
+                                type="button"
                                 onClick={handleApplyImport}
                                 disabled={!importParseResult || importParseResult.validPhones.length === 0}
-                                className="gap-1.5"
+                                className="h-11 gap-1.5 shadow-none sm:h-9"
                             >
-                                <Check className="h-4 w-4" />
+                                <Check className="h-4 w-4" aria-hidden="true" />
                                 {t("importApplyBtn", { count: importParseResult?.validPhones.length || 0 })}
                             </Button>
                         </DialogFooter>

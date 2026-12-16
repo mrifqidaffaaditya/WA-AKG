@@ -45,7 +45,18 @@
     "next": "Berikutnya",
     "unknown": "Tidak Diketahui",
     "deleted": "Berhasil dihapus",
-    "sortBy": "Urutkan"
+    "sortBy": "Urutkan",
+    "resetFilters": "Reset filter",
+    "noResults": "Tidak ada hasil untuk pencarian atau filter ini.",
+    "pageOf": "Halaman {page} dari {totalPages}",
+    "totalResults": "Total {count} data",
+    "loadFailed": "Gagal memuat data.",
+    "retry": "Coba lagi",
+    "loadMore": "Muat lebih banyak",
+    "sortNameAsc": "Nama A-Z",
+    "sortNameDesc": "Nama Z-A",
+    "sortNewest": "Terbaru",
+    "sortOldest": "Terlama"
   },
   "language": {
     "label": "Bahasa",
@@ -135,7 +146,16 @@
     "markAsReadTitle": "Tandai sudah dibaca",
     "deleteTitle": "Hapus",
     "toastDeleteFailed": "Gagal menghapus",
-    "summaryShowing": "Menampilkan {current} dari {total, plural, other {# notifikasi}}"
+    "summaryShowing": "Menampilkan {current} dari {total, plural, other {# notifikasi}}",
+    "searchPlaceholder": "Cari notifikasi...",
+    "filterType": "Jenis",
+    "allTypes": "Semua jenis",
+    "historyTitle": "Riwayat pengiriman",
+    "historyDescription": "Notifikasi yang dikirim ke pengguna, terbaru dulu.",
+    "historyHint": "Satu baris per penerima.",
+    "historyForbidden": "Hanya superadmin yang dapat melihat riwayat pengiriman.",
+    "historyEmpty": "Belum ada notifikasi terkirim.",
+    "colRecipient": "Penerima"
   },
   "auth": {
     "email": "Email",
@@ -242,7 +262,9 @@
       "placeholder": "Pilih Sesi",
       "loading": "Memuat...",
       "noConnected": "Tidak ada sesi terhubung yang ditemukan.",
-      "refresh": "Segarkan Sesi"
+      "refresh": "Segarkan Sesi",
+      "sheetTitle": "Pilih sesi",
+      "searchPlaceholder": "Cari nama atau ID sesi"
     },
     "detail": {
       "back": "Kembali ke Sesi",
@@ -579,7 +601,8 @@
     "subjectLabel": "Nama Grup",
     "subjectPlaceholder": "Contoh: Diskusi Proyek",
     "noGroupsMatching": "Tidak ada grup yang sesuai kriteria.",
-    "noSessionSelected": "Tidak ada sesi yang dipilih."
+    "noSessionSelected": "Tidak ada sesi yang dipilih.",
+    "totalGroups": "Total: {total} grup"
   },
   "labels": {
     "title": "Label",
@@ -605,7 +628,11 @@
     "searchContactsPlaceholder": "Cari kontak...",
     "assigned": "Ditetapkan",
     "remove": "Hapus",
-    "deleteConfirmDescriptionWithName": "Ini akan menghapus label {name} secara permanen dari semua percakapan yang terkait."
+    "deleteConfirmDescriptionWithName": "Ini akan menghapus label {name} secara permanen dari semua percakapan yang terkait.",
+    "searchPlaceholder": "Cari label...",
+    "nameRequired": "Nama label wajib diisi",
+    "totalLabels": "Total: {total} label",
+    "sortChatsDesc": "Chat terbanyak"
   },
   "autoreply": {
     "title": "Balasan Otomatis",
@@ -655,7 +682,21 @@
     "mediaDocument": "Dokumen",
     "includesMedia": "Termasuk Lampiran Media",
     "deleteConfirmDescriptionWithName": "Apakah Anda yakin ingin menghapus balasan otomatis untuk kata kunci {keyword}? Tindakan ini tidak dapat dibatalkan.",
-    "updatedSuccess": "Aturan balasan otomatis diperbarui"
+    "updatedSuccess": "Aturan balasan otomatis diperbarui",
+    "searchPlaceholder": "Cari kata kunci atau balasan",
+    "filterMatch": "Tipe cocok",
+    "filterTrigger": "Berlaku untuk",
+    "filterAll": "Semua",
+    "resetFilters": "Reset filter",
+    "sortNewest": "Terbaru dulu",
+    "sortOldest": "Terlama dulu",
+    "sortKeyword": "Kata kunci A-Z",
+    "noResults": "Tidak ada aturan yang cocok",
+    "noResultsDesc": "Ubah kata kunci atau reset filter untuk melihat aturan lain.",
+    "resultCount": "{total} aturan",
+    "pageRange": "{from}-{to} dari {total}",
+    "pageOf": "Halaman {page} dari {pages}",
+    "mediaOnly": "[Media saja]"
   },
   "botSettings": {
     "title": "Pengaturan Bot",
@@ -732,7 +773,7 @@
     "antiBanTitle": "Perlindungan Anti-Banned (Beta)",
     "antiBanDesc": "Cegah nomor WhatsApp Anda terdeteksi sebagai spam atau diblokir dengan menambahkan jeda acak yang cerdas antar pesan keluar. Ini berlaku untuk semua aksi: balasan bot, balasan otomatis, siaran, pesan terjadwal, dan panggilan API untuk sesi ini.",
     "antiSpamDelayLabel": "Aktifkan Penundaan Anti-Spam",
-    "antiSpamDelayDesc": "Saat diaktifkan, pesan akan diantrekan dan dikirim dengan penundaan acak jika batas tercapai. Pesan tidak pernah ditolak — hanya ditunda.",
+    "antiSpamDelayDesc": "Saat diaktifkan, pesan akan diantrekan dan dikirim dengan penundaan acak jika batas tercapai. Pesan tidak pernah ditolak, hanya ditunda.",
     "howItWorksTitle": "💡 Cara kerjanya",
     "howItWorksDesc": "Sistem melacak berapa banyak pesan yang dikirimkan sesi ini dalam suatu jendela waktu. Jika jumlah pesan melebihi ambang batas, setiap pesan berikutnya akan ditunda secara acak antara jeda Min dan Maks. Setelah jendela waktu direset, pengiriman pesan kembali ke kecepatan normal.",
     "thresholdLabel": "Ambang Batas Pesan",
@@ -781,7 +822,9 @@
     "storageDesc": "Filesystem yang terpasang dan penggunaan ruang saat ini.",
     "noDiskInfo": "Informasi disk tidak tersedia",
     "heap": "Heap",
-    "uptimeLabel": "Waktu Aktif"
+    "uptimeLabel": "Waktu Aktif",
+    "historyTitle": "Sampel terakhir",
+    "historyHint": "{count} poll terakhir, interval 3 dtk"
   },
   "settings": {
     "title": "Pengaturan Sistem",
@@ -848,7 +891,10 @@
     "unauthorizedSuperAdmin": "Tidak diizinkan. Hanya Super Admin yang dapat melihat pengguna.",
     "userUpdated": "Pengguna diperbarui",
     "userCreated": "Pengguna dibuat",
-    "userDeleted": "Pengguna dihapus"
+    "userDeleted": "Pengguna dihapus",
+    "searchPlaceholder": "Cari nama atau email...",
+    "allRoles": "Semua peran",
+    "totalUsers": "Total: {total} pengguna"
   },
   "webhooks": {
     "title": "Webhook & API",
@@ -931,7 +977,7 @@
     },
     "logs": {
       "dialogTitle": "Log Pengiriman Webhook",
-      "dialogDesc": "{name} — Pantau payload peristiwa, header respon server, dan latensi.",
+      "dialogDesc": "{name}: pantau payload peristiwa, header respon server, dan latensi.",
       "loading": "Memuat log...",
       "empty": "Belum ada log pengiriman",
       "emptyDesc": "Log akan muncul di sini saat webhook dikirim atau saat Anda mengklik \"Uji Coba\".",
@@ -952,8 +998,21 @@
       "copiedHeaders": "Header disalin",
       "noResponse": "Tidak ada isi respon dari server.",
       "noLogSelected": "Tidak Ada Log Dipilih",
-      "noLogSelectedDesc": "Pilih percobaan webhook dari bilah samping untuk memeriksa detail metadata dan payload."
-    }
+      "noLogSelectedDesc": "Pilih percobaan webhook dari bilah samping untuk memeriksa detail metadata dan payload.",
+      "searchPlaceholder": "Cari payload atau URL",
+      "filterAll": "Semua",
+      "filterSuccess": "Berhasil",
+      "filterFailed": "Gagal",
+      "noMatches": "Tidak ada log yang cocok dengan filter",
+      "resetFilters": "Atur ulang filter"
+    },
+    "searchPlaceholder": "Cari nama atau URL webhook",
+    "filterAll": "Semua",
+    "filterActive": "Aktif",
+    "filterInactive": "Nonaktif",
+    "resetFilters": "Atur ulang filter",
+    "noMatches": "Tidak ada webhook yang cocok dengan filter",
+    "loadFailed": "Gagal memuat webhook. Periksa log server lalu coba lagi."
   },
   "sticker": {
     "title": "Pembuat Stiker",
@@ -1032,7 +1091,15 @@
     "toastDeleted": "Berhasil menghapus {count} file",
     "toastDeleteFailedPartial": "Gagal menghapus {count} file",
     "toastDeleteFailed": "Gagal menghapus file",
-    "toastLoadFailed": "Gagal memuat file media"
+    "toastLoadFailed": "Gagal memuat file media",
+    "sortLabel": "Urutkan",
+    "sortNewest": "Terbaru",
+    "sortOldest": "Terlama",
+    "sortLargest": "Terbesar",
+    "sortSmallest": "Terkecil",
+    "sortName": "Nama (A-Z)",
+    "resetFilters": "Atur ulang filter",
+    "showing": "Menampilkan {from}-{to} dari {total}"
   },
   "scheduler": {
     "title": "Penjadwal",
@@ -1128,7 +1195,21 @@
     "toastUpdateFailed": "Gagal memperbarui jadwal",
     "toastDeleted": "Jadwal berhasil dihapus",
     "toastDeleteFailed": "Gagal menghapus jadwal",
-    "toastError": "Terjadi kesalahan"
+    "toastError": "Terjadi kesalahan",
+    "filterAll": "Semua",
+    "filterType": "Tipe",
+    "filterStatus": "Status",
+    "resetFilters": "Reset filter",
+    "sortNearest": "Terdekat dulu",
+    "sortFurthest": "Terjauh dulu",
+    "resultCount": "{total} jadwal",
+    "pageRange": "{from}-{to} dari {total}",
+    "pageOf": "Halaman {page} dari {pages}",
+    "noResults": "Tidak ada jadwal yang cocok",
+    "noResultsDesc": "Ubah kata kunci atau reset filter untuk melihat jadwal lain.",
+    "noPendingDesc": "Pesan terjadwal yang menunggu dikirim akan tampil di sini.",
+    "noHistoryDesc": "Pesan yang sudah terkirim atau gagal akan tampil di sini.",
+    "pendingBadge": "Menunggu"
   },
   "profile": {
     "title": "Profil WhatsApp",
@@ -1212,6 +1293,11 @@
     "statTotal": "Total Endpoint",
     "statCategories": "Kategori",
     "statPost": "Endpoint POST",
-    "statGet": "Endpoint GET"
+    "statGet": "Endpoint GET",
+    "resetFilters": "Atur ulang filter",
+    "copyPath": "Salin path",
+    "copiedPath": "Endpoint disalin",
+    "showing": "{from}-{to} dari {total} endpoint",
+    "methodAll": "Semua metode"
   }
 }

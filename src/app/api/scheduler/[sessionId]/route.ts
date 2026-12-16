@@ -1,5 +1,6 @@
 import { NextResponse, NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
 import moment from "moment-timezone";
 
@@ -32,24 +33,57 @@ export async function GET(
 
         const url = new URL(request.url);
         const tab = url.searchParams.get("tab") || "pending";
-        
-        const whereClause: any = { sessionId: session.id };
-        let orderByClause: any = { sendAt: 'asc' };
-        
+
+        const q = (url.searchParams.get("q") || "").trim();
+        const type = url.searchParams.get("type") || "ALL";
+        const statusParam = url.searchParams.get("status") || "ALL";
+        const sort = url.searchParams.get("sort") || (tab === "history" ? "desc" : "asc");
+        const page = Math.max(parseInt(url.searchParams.get("page") || "1", 10) || 1, 1);
+        const pageSize = Math.min(Math.max(parseInt(url.searchParams.get("limit") || "25", 10) || 25, 1), 100);
+
+        const whereClause: Prisma.ScheduledMessageWhereInput = { sessionId: session.id };
+        const orderByClause: Prisma.ScheduledMessageOrderByWithRelationInput = { sendAt: sort === "asc" ? "asc" : "desc" };
+
         if (tab === "history") {
-            whereClause.status = { in: ["SENT", "FAILED"] };
-            orderByClause = { sendAt: 'desc' };
+            whereClause.status = ["SENT", "FAILED"].includes(statusParam)
+                ? statusParam
+                : { in: ["SENT", "FAILED"] };
         } else {
             whereClause.status = "PENDING";
         }
 
-        const messages = await prisma.scheduledMessage.findMany({
-            where: whereClause,
-            include: { session: true },
-            orderBy: orderByClause
-        });
+        if (q) {
+            whereClause.OR = [
+                { content: { contains: q } },
+                { jid: { contains: q } }
+            ];
+        }
 
-        return NextResponse.json({ status: true, message: "Scheduled messages retrieved successfully", data: messages });
+        if (type === "group") whereClause.jid = { endsWith: "@g.us" };
+        else if (type === "newsletter") whereClause.jid = { endsWith: "@newsletter" };
+        else if (type === "personal") whereClause.jid = { endsWith: "@s.whatsapp.net" };
+        else if (type === "recurring") whereClause.cronExpression = { not: null };
+
+        const [messages, total] = await prisma.$transaction([
+            prisma.scheduledMessage.findMany({
+                where: whereClause,
+                include: { session: true },
+                orderBy: [orderByClause, { id: "asc" }],
+                take: pageSize,
+                skip: (page - 1) * pageSize
+            }),
+            prisma.scheduledMessage.count({ where: whereClause })
+        ]);
+
+        return NextResponse.json({
+            status: true,
+            message: "Scheduled messages retrieved successfully",
+            data: messages,
+            total,
+            page,
+            pageSize,
+            hasMore: page * pageSize < total
+        });
 
     } catch (error) {
         return NextResponse.json({ status: false, message: "Internal Server Error", error: "Internal Server Error" }, { status: 500 });

@@ -1,16 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Trash2, Plus, Edit, User, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Loader2, Pencil, Plus, ShieldAlert, ShieldCheck, Trash2, User, Users } from "lucide-react";
 import { toast } from "sonner";
-import { useSession } from "next-auth/react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -21,6 +18,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { FilterChip, ListEmpty, ListPagination, SearchFilter } from "@/components/dashboard/search-filter";
 
 interface UserProfile {
     id: string;
@@ -33,16 +31,26 @@ interface UserProfile {
     }
 }
 
+type RoleFilter = "all" | "SUPERADMIN" | "STAFF" | "USER";
+
 export default function UsersPage() {
     const t = useTranslations("users");
     const tCommon = useTranslations("common");
-    const { data: session } = useSession();
+    const format = useFormatter();
     const [users, setUsers] = useState<UserProfile[]>([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<"forbidden" | "failed" | null>(null);
+
+    const [search, setSearch] = useState("");
+    const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
+    const [sort, setSort] = useState("createdAt:desc");
+    const [page, setPage] = useState(1);
+    const [meta, setMeta] = useState({ total: 0, totalPages: 1 });
+    const requestRef = useRef(0);
+
     const [showForm, setShowForm] = useState(false);
     const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
 
-    // Form state
     const [formData, setFormData] = useState({
         name: "",
         email: "",
@@ -50,25 +58,77 @@ export default function UsersPage() {
         role: "USER"
     });
 
-    useEffect(() => {
-        fetchUsers();
-    }, []);
+    const sortOptions = useMemo(
+        () => [
+            { value: "createdAt:desc", label: tCommon("sortNewest") },
+            { value: "createdAt:asc", label: tCommon("sortOldest") },
+            { value: "name:asc", label: tCommon("sortNameAsc") },
+            { value: "name:desc", label: tCommon("sortNameDesc") },
+        ],
+        [tCommon]
+    );
 
-    const fetchUsers = async () => {
-        try {
-            const res = await fetch("/api/users");
-            if (res.ok) {
-                const responseData = await res.json();
-                setUsers(responseData?.data || []);
-            } else if (res.status === 403) {
-                toast.error(t("unauthorizedSuperAdmin"));
-            }
-        } catch (error) {
-            console.error("Failed to fetch users", error);
-        } finally {
-            setLoading(false);
+    const roleLabel = (role: string) => {
+        if (role === "SUPERADMIN") return t("roleSuperadmin");
+        if (role === "STAFF") return t("roleStaff");
+        return t("roleUser");
+    };
+
+    const getRoleIcon = (role: string) => {
+        switch (role) {
+            case "SUPERADMIN":
+                return <ShieldAlert className="h-3.5 w-3.5" aria-hidden />;
+            case "STAFF":
+                return <ShieldCheck className="h-3.5 w-3.5" aria-hidden />;
+            default:
+                return <User className="h-3.5 w-3.5" aria-hidden />;
         }
     };
+
+    const fetchUsers = useCallback(async () => {
+        const requestId = ++requestRef.current;
+        setLoading(true);
+        setError(null);
+        try {
+            const [sortField, sortOrder] = sort.split(":");
+            const params = new URLSearchParams({
+                page: String(page),
+                limit: "25",
+                q: search,
+                sort: sortField,
+                order: sortOrder || "desc",
+            });
+            if (roleFilter !== "all") params.set("role", roleFilter);
+
+            const res = await fetch(`/api/users?${params.toString()}`);
+            if (requestId !== requestRef.current) return;
+            if (res.status === 403) {
+                setUsers([]);
+                setMeta({ total: 0, totalPages: 1 });
+                setError("forbidden");
+                return;
+            }
+            if (!res.ok) throw new Error("Failed to fetch users");
+            const responseData = await res.json();
+            setUsers(responseData?.data || []);
+            setMeta({
+                total: responseData.meta?.total ?? 0,
+                totalPages: responseData.meta?.totalPages ?? 1,
+            });
+        } catch (err) {
+            if (requestId !== requestRef.current) return;
+            console.error("Failed to fetch users", err);
+            setUsers([]);
+            setMeta({ total: 0, totalPages: 1 });
+            setError("failed");
+        } finally {
+            if (requestId === requestRef.current) setLoading(false);
+        }
+    }, [page, roleFilter, search, sort]);
+
+    useEffect(() => {
+        fetchUsers();
+    }, [fetchUsers]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -88,21 +148,24 @@ export default function UsersPage() {
                 setShowForm(false);
                 setEditingUser(null);
                 setFormData({ name: "", email: "", password: "", role: "USER" });
-                fetchUsers();
+
+                if (!editingUser && (search.trim() !== "" || roleFilter !== "all")) {
+                    setSearch("");
+                    setRoleFilter("all");
+                    setPage(1);
+                } else {
+                    fetchUsers();
+                }
             } else {
-                const error = await res.json();
-                toast.error(error.error || "Operation failed");
+                const errorData = await res.json();
+                toast.error(errorData.error || "Operation failed");
             }
-        } catch (error) {
+        } catch (err) {
             toast.error("Operation failed");
         }
     };
 
     const [deleteId, setDeleteId] = useState<string | null>(null);
-
-    const handleDelete = async (id: string) => {
-        setDeleteId(id);
-    };
 
     const confirmDelete = async () => {
         if (!deleteId) return;
@@ -111,160 +174,318 @@ export default function UsersPage() {
             const res = await fetch(`/api/users/${deleteId}`, { method: "DELETE" });
             if (res.ok) {
                 toast.success(t("userDeleted"));
-                fetchUsers();
+                if (users.length === 1 && page > 1) {
+                    setPage(page - 1);
+                } else {
+                    fetchUsers();
+                }
             } else {
-                const error = await res.json();
-                toast.error(error.error || "Failed to delete");
+                const errorData = await res.json();
+                toast.error(errorData.error || "Failed to delete");
             }
-        } catch (error) {
+        } catch (err) {
             toast.error("Failed to delete user");
         } finally {
             setDeleteId(null);
         }
     };
 
-    const getRoleIcon = (role: string) => {
-        switch (role) {
-            case "SUPERADMIN": return <ShieldAlert className="h-4 w-4 text-red-500" />;
-            case "STAFF": return <ShieldCheck className="h-4 w-4 text-blue-500" />;
-            default: return <User className="h-4 w-4 text-gray-500" />;
-        }
+    const openCreateForm = () => {
+        setEditingUser(null);
+        setFormData({ name: "", email: "", password: "", role: "USER" });
+        setShowForm(true);
     };
 
-    if (loading) return <div className="p-8 text-center text-muted-foreground">{tCommon("loading")}</div>;
+    const openEditForm = (user: UserProfile) => {
+        setEditingUser(user);
+        setFormData({
+            name: user.name || "",
+            email: user.email,
+            password: "",
+            role: user.role
+        });
+        setShowForm(true);
+    };
 
-    // TODO: Improve RBAC check here if strictly needed, but API protects it.
-    // If empty list and not loading, likely unauthorized or empty.
+    const isFiltered = search.trim() !== "" || roleFilter !== "all";
+    const hasActiveFilters = isFiltered || sort !== "createdAt:desc";
 
     return (
-        <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div className="space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
-                    <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
-                        <UsersIcon className="h-5 w-5 sm:h-6 sm:w-6" /> {t("title")}
-                    </h1>
-                    <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+                    <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
+                    <p className="mt-0.5 text-sm text-muted-foreground">{t("subtitle")}</p>
                 </div>
-                <Button size="sm" onClick={() => {
-                    setEditingUser(null);
-                    setFormData({ name: "", email: "", password: "", role: "USER" });
-                    setShowForm(true);
-                }}>
-                    <Plus className="h-4 w-4 mr-1 sm:mr-2" /> {t("addUser")}
+                <Button onClick={openCreateForm} className="h-11 sm:h-9">
+                    <Plus className="h-4 w-4" aria-hidden />
+                    {t("addUser")}
                 </Button>
             </div>
 
-            {/* User Form Modal/Card */}
+            {/* User Form */}
             {showForm && (
-                <Card className="border-2 border-primary/20">
-                    <CardHeader>
-                        <CardTitle>{editingUser ? t("editUser") : t("newUser")}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={handleSubmit} className="space-y-4">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                                <div className="space-y-2">
-                                    <Label>{t("name")}</Label>
-                                    <Input
-                                        value={formData.name}
-                                        onChange={e => setFormData({ ...formData, name: e.target.value })}
-                                        required
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>{t("email")}</Label>
-                                    <Input
-                                        type="email"
-                                        value={formData.email}
-                                        onChange={e => setFormData({ ...formData, email: e.target.value })}
-                                        required
-                                    />
-                                </div>
+                <div className="rounded-lg border border-border bg-card">
+                    <div className="border-b border-border p-4">
+                        <h2 className="text-base font-semibold">
+                            {editingUser ? t("editUser") : t("newUser")}
+                        </h2>
+                    </div>
+                    <form onSubmit={handleSubmit} className="space-y-4 p-4">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+                            <div className="space-y-2">
+                                <Label htmlFor="user-name">{t("name")}</Label>
+                                <Input
+                                    id="user-name"
+                                    value={formData.name}
+                                    onChange={e => setFormData({ ...formData, name: e.target.value })}
+                                    required
+                                    className="h-11 sm:h-9"
+                                />
                             </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                                <div className="space-y-2">
-                                    <Label>{editingUser ? t("newPasswordHint") : t("password")}</Label>
-                                    <Input
-                                        type="password"
-                                        value={formData.password}
-                                        onChange={e => setFormData({ ...formData, password: e.target.value })}
-                                        required={!editingUser}
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>{t("colRole")}</Label>
-                                    <Select
-                                        value={formData.role}
-                                        onValueChange={(v: string) => setFormData({ ...formData, role: v })}
+                            <div className="space-y-2">
+                                <Label htmlFor="user-email">{t("email")}</Label>
+                                <Input
+                                    id="user-email"
+                                    type="email"
+                                    value={formData.email}
+                                    onChange={e => setFormData({ ...formData, email: e.target.value })}
+                                    required
+                                    className="h-11 sm:h-9"
+                                />
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+                            <div className="space-y-2">
+                                <Label htmlFor="user-password">
+                                    {editingUser ? t("newPasswordHint") : t("password")}
+                                </Label>
+                                <Input
+                                    id="user-password"
+                                    type="password"
+                                    value={formData.password}
+                                    onChange={e => setFormData({ ...formData, password: e.target.value })}
+                                    required={!editingUser}
+                                    className="h-11 sm:h-9"
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="user-role">{t("colRole")}</Label>
+                                <Select
+                                    value={formData.role}
+                                    onValueChange={(v: string) => setFormData({ ...formData, role: v })}
+                                >
+                                    <SelectTrigger
+                                        id="user-role"
+                                        className="w-full data-[size=default]:h-11 sm:data-[size=default]:h-9"
                                     >
-                                        <SelectTrigger>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="SUPERADMIN">{t("roleSuperadmin")}</SelectItem>
-                                            <SelectItem value="STAFF">{t("roleStaff")}</SelectItem>
-                                            <SelectItem value="USER">{t("roleUser")}</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="SUPERADMIN">{t("roleSuperadmin")}</SelectItem>
+                                        <SelectItem value="STAFF">{t("roleStaff")}</SelectItem>
+                                        <SelectItem value="USER">{t("roleUser")}</SelectItem>
+                                    </SelectContent>
+                                </Select>
                             </div>
-                            <div className="flex justify-end gap-2">
-                                <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>{tCommon("cancel")}</Button>
-                                <Button type="submit">{editingUser ? tCommon("save") : tCommon("create")}</Button>
-                            </div>
-                        </form>
-                    </CardContent>
-                </Card>
+                        </div>
+                        <div className="flex justify-end gap-2">
+                            <Button type="button" variant="ghost" onClick={() => setShowForm(false)} className="h-11 sm:h-9">
+                                {tCommon("cancel")}
+                            </Button>
+                            <Button type="submit" className="h-11 sm:h-9">
+                                {editingUser ? tCommon("save") : tCommon("create")}
+                            </Button>
+                        </div>
+                    </form>
+                </div>
             )}
 
-            {/* Users Table */}
-            <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-                {users.map(user => (
-                    <Card key={user.id} className="overflow-hidden">
-                        <CardContent className="p-0">
-                            <div className="p-6">
-                                <div className="flex justify-between items-start mb-4">
-                                    <div className="flex items-center gap-3">
-                                        <div className="h-10 w-10 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-500">
-                                            {user.name?.charAt(0) || user.email.charAt(0)}
-                                        </div>
-                                        <div>
-                                            <h3 className="font-semibold">{user.name || "User"}</h3>
-                                            <p className="text-xs text-muted-foreground">{user.email}</p>
+            <SearchFilter
+                value={search}
+                onSearch={(value) => {
+                    setSearch(value);
+                    setPage(1);
+                }}
+                placeholder={t("searchPlaceholder")}
+                sortOptions={sortOptions}
+                sortValue={sort}
+                onSortChange={(value) => {
+                    setSort(value);
+                    setPage(1);
+                }}
+                onReset={() => {
+                    setSearch("");
+                    setRoleFilter("all");
+                    setSort("createdAt:desc");
+                    setPage(1);
+                }}
+                showReset={hasActiveFilters}
+            >
+                <FilterChip
+                    active={roleFilter === "all"}
+                    onClick={() => {
+                        setRoleFilter("all");
+                        setPage(1);
+                    }}
+                >
+                    {tCommon("all")}
+                </FilterChip>
+                {(["SUPERADMIN", "STAFF", "USER"] as const).map((role) => (
+                    <FilterChip
+                        key={role}
+                        active={roleFilter === role}
+                        onClick={() => {
+                            setRoleFilter(role);
+                            setPage(1);
+                        }}
+                    >
+                        {roleLabel(role)}
+                    </FilterChip>
+                ))}
+            </SearchFilter>
+
+            {loading ? (
+                <div className="flex items-center justify-center gap-2 rounded-lg border border-border bg-card p-10 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                    {tCommon("loading")}
+                </div>
+            ) : error ? (
+                <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-border bg-card p-10 text-center">
+                    <p className="text-sm text-muted-foreground">
+                        {error === "forbidden" ? t("unauthorizedSuperAdmin") : tCommon("loadFailed")}
+                    </p>
+                    <Button variant="outline" size="sm" onClick={fetchUsers}>
+                        {tCommon("retry")}
+                    </Button>
+                </div>
+            ) : users.length === 0 ? (
+                <ListEmpty
+                    icon={<Users className="h-8 w-8" />}
+                    title={isFiltered ? tCommon("noResults") : t("empty")}
+                />
+            ) : (
+                <>
+                    <div className="overflow-hidden rounded-lg border border-border bg-card">
+                        {/* Desktop table */}
+                        <div className="hidden overflow-x-auto md:block">
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
+                                        <th scope="col" className="px-4 py-2 font-medium">{t("colUser")}</th>
+                                        <th scope="col" className="px-4 py-2 font-medium">{t("colRole")}</th>
+                                        <th scope="col" className="px-4 py-2 font-medium">{t("colSessions")}</th>
+                                        <th scope="col" className="px-4 py-2 font-medium">{t("colCreated")}</th>
+                                        <th scope="col" className="px-4 py-2 text-right font-medium">{t("colActions")}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {users.map(user => (
+                                        <tr key={user.id} className="border-b border-border last:border-0">
+                                            <td className="px-4 py-3">
+                                                <div className="flex items-center gap-3">
+                                                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">
+                                                        {(user.name || user.email).charAt(0).toUpperCase()}
+                                                    </span>
+                                                    <div className="min-w-0">
+                                                        <p className="truncate font-medium">{user.name || "User"}</p>
+                                                        <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <span className="inline-flex items-center gap-1.5 text-xs text-foreground">
+                                                    {getRoleIcon(user.role)}
+                                                    {roleLabel(user.role)}
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-3 font-mono text-xs text-muted-foreground tnum">
+                                                {user._count?.sessions || 0}
+                                            </td>
+                                            <td className="px-4 py-3 font-mono text-xs text-muted-foreground tnum">
+                                                {format.dateTime(new Date(user.createdAt), { dateStyle: "medium" })}
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <div className="flex justify-end gap-0.5">
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-8 w-8"
+                                                        aria-label={`${tCommon("edit")} ${user.email}`}
+                                                        onClick={() => openEditForm(user)}
+                                                    >
+                                                        <Pencil className="h-3.5 w-3.5" aria-hidden />
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                                        aria-label={`${tCommon("delete")} ${user.email}`}
+                                                        onClick={() => setDeleteId(user.id)}
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                                                    </Button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {/* Mobile list */}
+                        <div className="divide-y divide-border md:hidden">
+                            {users.map(user => (
+                                <div key={user.id} className="flex items-start gap-3 px-4 py-3">
+                                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">
+                                        {(user.name || user.email).charAt(0).toUpperCase()}
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate text-sm font-medium">{user.name || "User"}</p>
+                                        <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                                            <span className="inline-flex items-center gap-1.5">
+                                                {getRoleIcon(user.role)}
+                                                {roleLabel(user.role)}
+                                            </span>
+                                            <span className="tnum">
+                                                {t("sessionsCountPlain", { count: user._count?.sessions || 0 })}
+                                            </span>
                                         </div>
                                     </div>
-                                    <Badge variant="outline" className="flex items-center gap-1">
-                                        {getRoleIcon(user.role)}
-                                        {user.role}
-                                    </Badge>
+                                    <div className="flex shrink-0 items-center gap-0.5">
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-11 w-11 sm:h-8 sm:w-8"
+                                            aria-label={`${tCommon("edit")} ${user.email}`}
+                                            onClick={() => openEditForm(user)}
+                                        >
+                                            <Pencil className="h-3.5 w-3.5" aria-hidden />
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-11 w-11 text-muted-foreground hover:text-destructive sm:h-8 sm:w-8"
+                                            aria-label={`${tCommon("delete")} ${user.email}`}
+                                            onClick={() => setDeleteId(user.id)}
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                                        </Button>
+                                    </div>
                                 </div>
+                            ))}
+                        </div>
+                    </div>
+                    <ListPagination
+                        page={page}
+                        totalPages={meta.totalPages}
+                        total={meta.total}
+                        onPageChange={setPage}
+                    />
+                </>
+            )}
 
-                                <div className="flex justify-between items-center text-sm text-muted-foreground">
-                                    <span>{t("sessionsCountPlain", { count: user._count?.sessions || 0 })}</span>
-                                    <span>{t("joined", { date: new Date(user.createdAt).toLocaleDateString() })}</span>
-                                </div>
-                            </div>
-                            <div className="bg-slate-50 p-3 flex justify-end gap-2 border-t">
-                                <Button size="sm" variant="ghost" onClick={() => {
-                                    setEditingUser(user);
-                                    setFormData({
-                                        name: user.name || "",
-                                        email: user.email,
-                                        password: "",
-                                        role: user.role
-                                    });
-                                    setShowForm(true);
-                                }}>
-                                    <Edit className="h-4 w-4 mr-1" /> {tCommon("edit")}
-                                </Button>
-                                <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => handleDelete(user.id)}>
-                                    <Trash2 className="h-4 w-4 mr-1" /> {tCommon("delete")}
-                                </Button>
-                            </div>
-                        </CardContent>
-                    </Card>
-                ))}
-            </div>
             {/* Confirmation Dialog */}
             <AlertDialog open={!!deleteId} onOpenChange={(open) => !open && setDeleteId(null)}>
                 <AlertDialogContent>
@@ -276,32 +497,15 @@ export default function UsersPage() {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
-                        <AlertDialogAction onClick={confirmDelete} className="bg-red-600 hover:bg-red-700">{tCommon("delete")}</AlertDialogAction>
+                        <AlertDialogAction
+                            onClick={confirmDelete}
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        >
+                            {tCommon("delete")}
+                        </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
         </div>
     );
-}
-
-function UsersIcon(props: any) {
-    return (
-        <svg
-            {...props}
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-        >
-            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-            <circle cx="9" cy="7" r="4" />
-            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-        </svg>
-    )
 }

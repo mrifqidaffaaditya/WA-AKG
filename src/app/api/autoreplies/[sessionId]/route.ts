@@ -30,13 +30,49 @@ export async function GET(
             return NextResponse.json({ status: false, message: "Session not found", error: "Session not found" }, { status: 404 });
         }
 
-        const rules = await prisma.autoReply.findMany({
-            where: { sessionId: session.id },
-            include: { session: true },
-            orderBy: { createdAt: 'desc' }
-        });
+        const url = new URL(request.url);
+        const q = (url.searchParams.get("q") || "").trim();
+        const matchType = url.searchParams.get("matchType") || "ALL";
+        const triggerType = url.searchParams.get("triggerType") || "ALL";
+        const sort = url.searchParams.get("sort") || "newest";
+        const page = Math.max(parseInt(url.searchParams.get("page") || "1", 10) || 1, 1);
+        const pageSize = Math.min(Math.max(parseInt(url.searchParams.get("limit") || "25", 10) || 25, 1), 100);
 
-        return NextResponse.json({ status: true, message: "Auto-replies retrieved successfully", data: rules });
+        const where: Prisma.AutoReplyWhereInput = { sessionId: session.id };
+        if (q) {
+            where.OR = [
+                { keyword: { contains: q } },
+                { response: { contains: q } }
+            ];
+        }
+        if (matchType !== "ALL") where.matchType = matchType;
+        if (triggerType !== "ALL") where.triggerType = triggerType;
+
+        const orderBy: Prisma.AutoReplyOrderByWithRelationInput =
+            sort === "oldest" ? { createdAt: "asc" }
+                : sort === "keyword" ? { keyword: "asc" }
+                    : { createdAt: "desc" };
+
+        const [rules, total] = await prisma.$transaction([
+            prisma.autoReply.findMany({
+                where,
+                include: { session: true },
+                orderBy: [orderBy, { id: "asc" }],
+                take: pageSize,
+                skip: (page - 1) * pageSize
+            }),
+            prisma.autoReply.count({ where })
+        ]);
+
+        return NextResponse.json({
+            status: true,
+            message: "Auto-replies retrieved successfully",
+            data: rules,
+            total,
+            page,
+            pageSize,
+            hasMore: page * pageSize < total
+        });
 
     } catch (error) {
         console.error("Fetch auto replies error:", error);

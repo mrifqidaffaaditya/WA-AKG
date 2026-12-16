@@ -6,12 +6,10 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { MessageSquarePlus, Search, MessageCircle, X, Tag, MoreHorizontal, CornerUpLeft, Trash2, Info, Check } from "lucide-react";
+import { MessageSquarePlus, Search, MessageCircle, X, Tag, CornerUpLeft, Info, Check, RotateCcw } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { getChatsStatus } from "@/app/dashboard/chat/actions";
 import { useSocket } from "./socket-context";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -42,6 +40,7 @@ interface ChatListProps {
 }
 
 const PAGE_SIZE = parseInt(process.env.NEXT_PUBLIC_CHAT_PAGE_SIZE || "50", 10);
+const SEARCH_DEBOUNCE_MS = 250;
 
 const FILTER_STORAGE_KEY = "chat-list-filter";
 const FILTER_OPTIONS: { value: ChatListFilter; label: string }[] = [
@@ -80,12 +79,12 @@ function isSoundStickerContent(content: string | null | undefined): boolean {
     }
 }
 
-function getMessagePreview(chat: ChatContact): string {
-    if (!chat.lastMessage?.content && chat.lastMessage?.type !== "STICKER") return "No messages yet";
+function getMessagePreview(chat: ChatContact, noMessagesLabel: string): string {
+    if (!chat.lastMessage?.content && chat.lastMessage?.type !== "STICKER") return noMessagesLabel;
     const content = chat.lastMessage.content || "";
     if (chat.lastMessage.type !== "TEXT") {
-        if (chat.lastMessage.type === "STICKER" && isSoundStickerContent(content)) return "🔊 Sound sticker";
-        return `📎 ${chat.lastMessage.type.charAt(0) + chat.lastMessage.type.slice(1).toLowerCase()}`;
+        if (chat.lastMessage.type === "STICKER" && isSoundStickerContent(content)) return "Sound sticker";
+        return `[${chat.lastMessage.type.charAt(0) + chat.lastMessage.type.slice(1).toLowerCase()}]`;
     }
     return content.length > 40 ? content.slice(0, 40) + "…" : content;
 }
@@ -156,24 +155,24 @@ function LabelAssignPopover({ sessionId, jid, children }: { sessionId: string; j
     return (
         <Popover onOpenChange={(open) => { openRef.current = open; if (open) fetchLabels(); }}>
             <PopoverTrigger asChild>{children}</PopoverTrigger>
-            <PopoverContent className="w-56 p-1.5" side="bottom" align="end" collisionPadding={8}>
-                <div className="text-xs font-semibold text-muted-foreground px-2 py-1.5">Assign labels</div>
+            <PopoverContent className="w-56 p-1.5 rounded-xl" side="bottom" align="end" collisionPadding={8}>
+                <div className="text-xs font-medium text-muted-foreground px-2 py-1.5">Assign labels</div>
                 {loading ? (
                     <div className="flex items-center justify-center py-4"><Skeleton className="h-4 w-24" /></div>
                 ) : labels.length === 0 ? (
                     <p className="text-xs text-muted-foreground px-2 py-2">No labels. Create one in Labels page.</p>
                 ) : (
-                    <div className="flex flex-col gap-0.5 max-h-48 overflow-y-auto">
+                    <div className="flex flex-col gap-0.5 max-h-48 overflow-y-auto styled-scrollbar">
                         {labels.map(label => (
                             <button key={label.id} onClick={() => toggleLabel(label.id)}
-                                className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm hover:bg-muted transition-colors cursor-pointer text-left">
-                                <div className={cn(
-                                    "h-3.5 w-3.5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all",
-                                    assigned.has(label.id) ? "border-foreground" : "border-muted-foreground/30"
+                                className="flex items-center gap-2 px-2 py-2 rounded-md text-sm hover:bg-muted transition-colors cursor-pointer text-left">
+                                <span className={cn(
+                                    "h-4 w-4 rounded-sm border flex items-center justify-center shrink-0 transition-colors",
+                                    assigned.has(label.id) ? "border-primary bg-primary/10" : "border-border"
                                 )}>
-                                    {assigned.has(label.id) && <Check className="h-2.5 w-2.5" />}
-                                </div>
-                                <div className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: label.colorHex }} />
+                                    {assigned.has(label.id) && <Check className="h-3 w-3 text-primary" />}
+                                </span>
+                                <span className="h-2 w-2 rounded-sm shrink-0" style={{ backgroundColor: label.colorHex }} />
                                 <span className="truncate text-xs font-medium">{label.name}</span>
                             </button>
                         ))}
@@ -186,7 +185,7 @@ function LabelAssignPopover({ sessionId, jid, children }: { sessionId: string; j
 
 // ─── Context Menu ──────────────────
 interface CtxMenuState { x: number; y: number; jid: string; name: string; }
-function ChatContextMenu({ state, onClose, sessionId, onSelect }: { state: CtxMenuState; onClose: () => void; sessionId: string; onSelect: (jid: string, name?: string) => void }) {
+function ChatContextMenu({ state, onClose, onSelect }: { state: CtxMenuState; onClose: () => void; onSelect: (jid: string, name?: string) => void }) {
     const ref = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
@@ -204,7 +203,7 @@ function ChatContextMenu({ state, onClose, sessionId, onSelect }: { state: CtxMe
     if (state.y > window.innerHeight - 120) style.top = state.y - 120;
 
     return (
-        <div ref={ref} style={style} className="w-44 rounded-xl bg-popover border shadow-xl py-1 animate-in fade-in zoom-in-95 origin-top-left">
+        <div ref={ref} style={style} className="w-44 rounded-xl bg-popover border border-border py-1 shadow-lg animate-in fade-in duration-150">
             {items.map((item, i) => (
                 <button key={i} onClick={item.action} className="w-full flex items-center gap-2.5 px-3 py-2 text-sm transition-colors cursor-pointer text-foreground hover:bg-muted">
                     <item.icon className="h-3.5 w-3.5 shrink-0" />
@@ -217,10 +216,11 @@ function ChatContextMenu({ state, onClose, sessionId, onSelect }: { state: CtxMe
 
 // ─── Chat Row ──────────────────────
 function ChatRow({
-    chat, isSelected, onSelect, sessionId, labelDots
+    chat, isSelected, onSelect, sessionId, labelDots, noMessagesLabel
 }: {
     chat: ChatContact; isSelected: boolean; onSelect: (jid: string, name?: string) => void; sessionId: string;
     labelDots: { colorHex: string }[];
+    noMessagesLabel: string;
 }) {
     const displayName = getDisplayName(chat);
     const [ctxMenu, setCtxMenu] = useState<CtxMenuState | null>(null);
@@ -228,51 +228,53 @@ function ChatRow({
     return (
         <>
             {ctxMenu && (
-                <ChatContextMenu state={ctxMenu} onClose={() => setCtxMenu(null)} sessionId={sessionId} onSelect={onSelect} />
+                <ChatContextMenu state={ctxMenu} onClose={() => setCtxMenu(null)} onSelect={onSelect} />
             )}
             <div
+                role="button"
+                tabIndex={0}
                 aria-current={isSelected ? "true" : undefined}
+                aria-label={displayName}
                 className={cn(
-                    "relative w-full flex items-center gap-3 px-3 py-2.5 transition-colors duration-150 border-b border-border/10 group overflow-hidden cursor-pointer active:bg-muted/60",
-                    isSelected ? "bg-primary/10" : "hover:bg-muted/40"
+                    "relative w-full flex items-center gap-3 px-3 py-2.5 transition-colors duration-150 border-b border-border group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                    isSelected ? "bg-secondary" : "hover:bg-muted/60 active:bg-muted"
                 )}
                 onClick={() => onSelect(chat.jid, displayName)}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(chat.jid, displayName); } }}
                 onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, jid: chat.jid, name: displayName }); }}
             >
-                {isSelected && <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 h-7 w-[3px] rounded-r-full bg-primary" />}
-                <Avatar className="h-10 w-10 flex-shrink-0">
+                <Avatar className="h-10 w-10 flex-shrink-0 border border-border">
                     <AvatarImage src={chat.profilePic || ""} />
-                    <AvatarFallback className="text-xs font-medium bg-gradient-to-br from-primary/20 to-blue-500/20 text-primary">
+                    <AvatarFallback className="text-xs font-medium bg-secondary text-muted-foreground">
                         {displayName.slice(0, 2).toUpperCase()}
                     </AvatarFallback>
                 </Avatar>
 
                 <div className="flex-1 min-w-0 overflow-hidden">
                     <div className="flex justify-between items-baseline gap-2 overflow-hidden">
-                        <h4 className={cn("text-sm truncate flex items-center gap-1.5", isSelected ? "font-semibold text-primary" : "font-medium text-foreground")}>
+                        <h4 className={cn("text-sm truncate flex items-center gap-1.5", isSelected ? "font-semibold text-foreground" : "font-medium text-foreground")}>
+                            {isSelected && <span aria-hidden className="led led-live" />}
                             {displayName}
-                            {/* Label dots — always visible */}
                             {labelDots.length > 0 && (
                                 <span className="flex items-center gap-[2px] shrink-0">
                                     {labelDots.map((d, i) => (
-                                        <span key={i} className="h-2 w-2 rounded-full inline-block" style={{ backgroundColor: d.colorHex }} title={d.colorHex} />
+                                        <span key={i} className="h-2 w-2 rounded-sm inline-block" style={{ backgroundColor: d.colorHex }} />
                                     ))}
                                 </span>
                             )}
                         </h4>
                         {chat.lastMessage && (
-                            <span className="text-[10px] text-muted-foreground flex-shrink-0">{getTimeLabel(chat.lastMessage.timestamp)}</span>
+                            <span className="text-[11px] font-mono tnum text-muted-foreground flex-shrink-0">{getTimeLabel(chat.lastMessage.timestamp)}</span>
                         )}
                     </div>
-                    <p className="text-xs text-muted-foreground truncate mt-0.5">{getMessagePreview(chat)}</p>
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">{getMessagePreview(chat, noMessagesLabel)}</p>
                 </div>
 
-                {/* Label button on hover */}
                 <LabelAssignPopover sessionId={sessionId} jid={chat.jid}>
                     <Button variant="ghost" size="icon" aria-label="Assign labels"
-                        className="h-8 w-8 rounded-full shrink-0 text-muted-foreground hover:text-foreground opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                        className="h-11 w-11 sm:h-9 sm:w-9 rounded-md shrink-0 text-muted-foreground hover:text-foreground transition-colors"
                         onClick={(e) => e.stopPropagation()}>
-                        <Tag className="h-3.5 w-3.5" />
+                        <Tag className="h-4 w-4" />
                     </Button>
                 </LabelAssignPopover>
             </div>
@@ -282,7 +284,7 @@ function ChatRow({
 
 function SkeletonRow() {
     return (
-        <div className="flex items-center gap-3 px-3 py-2.5">
+        <div className="flex items-center gap-3 px-3 py-3 border-b border-border">
             <Skeleton className="h-10 w-10 rounded-full flex-shrink-0" />
             <div className="flex-1 space-y-1.5">
                 <Skeleton className="h-3.5 w-28" />
@@ -295,6 +297,7 @@ function SkeletonRow() {
 // ─── Main ──────────────────────────
 export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps) {
     const t = useTranslations("chat");
+    const tCommon = useTranslations("common");
     const [chats, setChats] = useState<ChatContact[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchInput, setSearchInput] = useState("");
@@ -310,16 +313,14 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
         { value: "private", label: t("filterChats") },
         { value: "groups", label: t("filterGroups") },
     ], [t]);
-    // Label dots per JID — {colorHex}[]
+    // Label dots per JID: {colorHex}[]
     const [chatLabelMap, setChatLabelMap] = useState<Map<string, {colorHex: string}[]>>(new Map());
 
     const { socket, joinSession } = useSocket();
     const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const cursorRef = useRef<string | undefined>(undefined);
-    const chatsRef = useRef<ChatContact[]>(chats);
-    chatsRef.current = chats;
     const fetchingRef = useRef(false);
     const pendingReloadRef = useRef(false);
+    const pageRef = useRef(1);
     // Incremented on every list reset so responses from a previous filter/search are discarded
     const requestIdRef = useRef(0);
 
@@ -335,18 +336,24 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
         try { localStorage.setItem(FILTER_STORAGE_KEY, value); } catch { /* storage unavailable */ }
     };
 
-    const fetchChats = useCallback(async (cursor?: string, append = false) => {
+    const fetchChats = useCallback(async (page = 1, append = false) => {
         if (fetchingRef.current) {
-            if (!cursor && !append) pendingReloadRef.current = true;
+            if (!append) pendingReloadRef.current = true;
             return;
         }
         fetchingRef.current = true;
         const requestId = requestIdRef.current;
         try {
-            if (!cursor) setLoading(true);
-            const rawChats: any = await getChatsStatus(sessionId, PAGE_SIZE, cursor || undefined, searchQuery || undefined, filter);
+            if (!append) setLoading(true);
+            const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
+            if (searchQuery.trim()) params.set("q", searchQuery.trim());
+            if (filter !== "all") params.set("filter", filter);
+            const res = await fetch(`/api/chats/${encodeURIComponent(sessionId)}?${params.toString()}`);
+            if (!res.ok) throw new Error(`Failed to load chats (${res.status})`);
+            const json = await res.json();
+            const rawChats: any = json.data || [];
             if (requestId !== requestIdRef.current) return;
-            
+
             const processChats = (newChatsList: ChatContact[], existingChatsList: ChatContact[] = []) => {
                 const merged = new Map(existingChatsList.map(c => [c.jid, c]));
                 (newChatsList || []).forEach((c: any) => {
@@ -363,7 +370,8 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
             } else {
                 setChats(processChats(rawChats));
             }
-            setHasMore((rawChats || []).length >= PAGE_SIZE);
+            pageRef.current = page;
+            setHasMore(Boolean(json.pagination?.hasMore));
         } catch (error) {
             console.error("Failed to load chats", error);
         } finally {
@@ -382,16 +390,17 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
         if (!filterReady) return;
         requestIdRef.current++;
         fetchingRef.current = false;
+        pageRef.current = 1;
         setChats([]);
         setHasMore(true);
-        fetchChats();
+        fetchChats(1);
     }, [fetchChats, filterReady]);
 
     useEffect(() => {
         if (!socket) return;
         const onConnect = () => {
             joinSession(sessionId);
-            fetchChats();
+            fetchChats(1);
         };
         if (socket.connected) joinSession(sessionId);
         socket.on("connect", onConnect);
@@ -415,13 +424,13 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
                 });
                 return updated;
             });
-            if (needsReload) fetchChats();
+            if (needsReload) fetchChats(1);
         };
-        const historyHandler = () => fetchChats();
+        const historyHandler = () => fetchChats(1);
         const onVisibility = () => {
             if (document.visibilityState === "visible") {
                 joinSession(sessionId);
-                fetchChats();
+                fetchChats(1);
             }
         };
         socket.on("message.update", handler);
@@ -464,30 +473,26 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
         if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
         searchTimerRef.current = setTimeout(() => {
             setSearchQuery(val);
-        }, 300);
+        }, SEARCH_DEBOUNCE_MS);
     };
 
-    const filteredChats = useMemo(() => {
-        if (!searchQuery.trim()) return chats;
-        const q = searchQuery.toLowerCase();
-        return chats.filter(chat => {
-            const name = (chat.name || chat.notify || "").toLowerCase();
-            const jid = chat.jid.toLowerCase();
-            return name.includes(q) || jid.includes(q);
-        });
-    }, [chats, searchQuery]);
+    const handleReset = () => {
+        if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+        setSearchInput("");
+        setSearchQuery("");
+        setFilter("all");
+        try { localStorage.setItem(FILTER_STORAGE_KEY, "all"); } catch { /* storage unavailable */ }
+    };
 
     const handleEndReached = useCallback(() => {
-        if (hasMore && !loading && !searchQuery.trim()) {
-            const last = chatsRef.current[chatsRef.current.length - 1];
-            const c = last?.lastMessage?.timestamp;
-            if (c) fetchChats(c, true);
+        if (hasMore && !loading) {
+            fetchChats(pageRef.current + 1, true);
         }
-    }, [hasMore, loading, searchQuery, fetchChats]);
+    }, [hasMore, loading, fetchChats]);
 
     const itemContent = useCallback(
-        (_: number, chat: ChatContact) => <ChatRow key={chat.jid} chat={chat} isSelected={selectedJid === chat.jid} onSelect={onSelectChat} sessionId={sessionId} labelDots={chatLabelMap.get(chat.jid) || []} />,
-        [selectedJid, onSelectChat, sessionId, chatLabelMap]
+        (_: number, chat: ChatContact) => <ChatRow key={chat.jid} chat={chat} isSelected={selectedJid === chat.jid} onSelect={onSelectChat} sessionId={sessionId} labelDots={chatLabelMap.get(chat.jid) || []} noMessagesLabel={t("noMessages")} />,
+        [selectedJid, onSelectChat, sessionId, chatLabelMap, t]
     );
 
     const handleStartNewChat = () => {
@@ -499,57 +504,78 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
         setNewChatNumber("");
     };
 
-    const emptyLabel = searchQuery
+    const isFiltered = filter !== "all" || searchQuery.trim().length > 0;
+    const emptyLabel = searchQuery.trim()
         ? t("emptySearch")
         : filter === "groups" ? t("emptyGroups") : t("emptyChats");
 
     return (
         <div className="flex flex-col h-full overflow-hidden bg-background">
             {/* Header */}
-            <div className="shrink-0 px-3 pt-2.5 pb-2 space-y-1.5 border-b border-border/40">
+            <div className="shrink-0 px-3 pt-3 pb-2.5 space-y-2 border-b border-border">
                 <div className="flex justify-between items-center">
-                    <h3 className="font-semibold text-base text-foreground">
+                    <h3 className="font-semibold text-sm text-foreground flex items-baseline gap-1.5">
                         {t("title")}
-                        {chats.length > 0 && <span className="ml-1.5 text-xs font-normal text-muted-foreground">({chats.length})</span>}
+                        {chats.length > 0 && <span className="text-xs font-normal font-mono tnum text-muted-foreground">{chats.length}</span>}
                     </h3>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg"
+                    <Button variant="ghost" size="icon" aria-label={isNewChatOpen ? tCommon("clear") : t("newChat")}
+                        className="h-11 w-11 sm:h-9 sm:w-9 rounded-md text-muted-foreground hover:text-foreground"
                         onClick={() => setIsNewChatOpen(!isNewChatOpen)}>
                         {isNewChatOpen ? <X className="h-4 w-4" /> : <MessageSquarePlus className="h-4 w-4" />}
                     </Button>
                 </div>
 
                 <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                    <Search aria-hidden className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
                     <Input placeholder={t("searchPlaceholder")} value={searchInput}
+                        aria-label={t("searchPlaceholder")}
                         onChange={(e) => handleSearchChange(e.target.value)}
-                        className="h-9 pl-8 text-base sm:text-sm bg-muted/50 border-0 rounded-lg focus-visible:ring-1" />
+                        className="h-11 sm:h-9 pl-9 pr-9 text-base sm:text-sm bg-background border border-input rounded-md" />
+                    {searchInput && (
+                        <button type="button" aria-label={tCommon("clear")}
+                            onClick={() => handleSearchChange("")}
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 w-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
+                            <X className="h-3.5 w-3.5" />
+                        </button>
+                    )}
                 </div>
 
-                <div role="tablist" aria-label="Filter chats" className="flex gap-1 p-0.5 bg-muted/50 rounded-lg">
-                    {filterOptions.map(option => (
-                        <button key={option.value} type="button" role="tab"
-                            aria-selected={filter === option.value}
-                            onClick={() => handleFilterChange(option.value)}
-                            className={cn(
-                                "flex-1 h-8 rounded-md text-xs font-medium transition-colors cursor-pointer",
-                                filter === option.value
-                                    ? "bg-background text-foreground shadow-sm"
-                                    : "text-muted-foreground hover:text-foreground"
-                            )}>
-                            {option.label}
+                <div className="flex items-center gap-1.5">
+                    <div role="tablist" aria-label="Filter chats" className="flex gap-1.5 overflow-x-auto no-scrollbar flex-1 min-w-0">
+                        {filterOptions.map(option => (
+                            <button key={option.value} type="button" role="tab"
+                                aria-selected={filter === option.value}
+                                onClick={() => handleFilterChange(option.value)}
+                                className={cn(
+                                    "inline-flex items-center gap-1.5 shrink-0 h-11 sm:h-9 px-3 rounded-sm border text-xs font-medium transition-colors cursor-pointer",
+                                    filter === option.value
+                                        ? "border-primary/40 bg-secondary text-foreground"
+                                        : "border-border text-muted-foreground hover:text-foreground hover:bg-muted"
+                                )}>
+                                {filter === option.value && <span aria-hidden className="led led-live" />}
+                                {option.label}
+                            </button>
+                        ))}
+                    </div>
+                    {isFiltered && (
+                        <button type="button" onClick={handleReset}
+                            aria-label={tCommon("clear")}
+                            className="inline-flex items-center gap-1.5 shrink-0 h-11 sm:h-9 px-2.5 rounded-sm border border-border text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer">
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            {tCommon("clear")}
                         </button>
-                    ))}
+                    )}
                 </div>
 
                 {isNewChatOpen && (
-                    <div className="p-2.5 bg-muted/30 rounded-lg space-y-2 border border-border/40">
-                        <Label className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">{t("phoneNumber")}</Label>
+                    <div className="p-2.5 bg-muted rounded-md space-y-2 border border-border">
+                        <Label className="text-xs text-muted-foreground font-medium">{t("phoneNumber")}</Label>
                         <div className="flex gap-1.5">
-                            <Input placeholder="628123456789" value={newChatNumber}
+                            <Input placeholder="628123456789" inputMode="tel" value={newChatNumber}
                                 onChange={(e) => setNewChatNumber(e.target.value)}
                                 onKeyDown={(e) => e.key === "Enter" && handleStartNewChat()}
-                                className="h-8 text-sm" />
-                            <Button size="sm" className="h-8 px-3" onClick={handleStartNewChat}>{t("go")}</Button>
+                                className="h-11 sm:h-9 text-sm bg-background rounded-md" />
+                            <Button size="sm" className="h-11 sm:h-9 px-3 rounded-md shadow-none" onClick={handleStartNewChat}>{t("go")}</Button>
                         </div>
                     </div>
                 )}
@@ -558,23 +584,30 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
             {/* Chat list */}
             <div className="flex-1 min-h-0">
                 {loading && chats.length === 0 ? (
-                    <div className="py-1">
+                    <div>
                         {[1, 2, 3, 4, 5].map(i => <SkeletonRow key={i} />)}
                     </div>
-                ) : filteredChats.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
-                        <div className="h-12 w-12 rounded-full bg-muted/50 flex items-center justify-center mb-3">
-                            <MessageCircle className="h-6 w-6 text-muted-foreground/50" />
+                ) : chats.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-16 px-4 text-center gap-3">
+                        <div className="h-10 w-10 rounded-md border border-border bg-card flex items-center justify-center">
+                            <MessageCircle className="h-5 w-5 text-muted-foreground" />
                         </div>
                         <p className="text-sm text-muted-foreground">{emptyLabel}</p>
+                        {isFiltered && (
+                            <button type="button" onClick={handleReset}
+                                className="inline-flex items-center gap-1.5 h-11 sm:h-9 px-3 rounded-sm border border-border text-xs font-medium text-foreground hover:bg-muted transition-colors cursor-pointer">
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                {tCommon("clear")}
+                            </button>
+                        )}
                     </div>
                 ) : (
-                    <Virtuoso style={{ height: "100%" }} data={filteredChats}
+                    <Virtuoso style={{ height: "100%" }} data={chats}
                         computeItemKey={(_: number, chat: ChatContact) => chat.jid} itemContent={itemContent}
                         endReached={handleEndReached} increaseViewportBy={200}
                         components={{ Footer: () => hasMore && !loading ? (
                             <div className="py-4 text-center">
-                                <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">{t("scrollForMore")}</span>
+                                <span className="text-xs font-mono tnum text-muted-foreground">{t("scrollForMore")}</span>
                             </div>
                         ) : null }} />
                 )}

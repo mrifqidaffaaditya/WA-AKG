@@ -20,21 +20,74 @@ export async function GET(request: NextRequest) {
     }
 
     try {
-        const users = await prisma.user.findMany({
-            orderBy: { createdAt: 'desc' },
-            select: {
-                id: true,
-                name: true,
-                email: true,
-                role: true,
-                createdAt: true,
-                _count: {
-                    select: { sessions: true }
+        const { searchParams } = new URL(request.url);
+        const search = (searchParams.get("q") ?? searchParams.get("search") ?? "").trim();
+        const roleParam = searchParams.get("role") || "";
+        const pageRaw = parseInt(searchParams.get("page") || "1", 10);
+        const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+        const limitParam = searchParams.get("limit") || "25";
+        const isAll = limitParam === "all";
+        const limitRaw = parseInt(limitParam, 10);
+        const limit = isAll ? 0 : Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 100) : 25;
+        const sortParam = searchParams.get("sort") || "createdAt";
+        const order = searchParams.get("order") === "desc" ? "desc" : "asc";
+
+        const where: any = {};
+        if (search) {
+            where.OR = [
+                { name: { contains: search } },
+                { email: { contains: search } }
+            ];
+        }
+        if (roleParam && ["SUPERADMIN", "STAFF", "USER"].includes(roleParam)) {
+            where.role = roleParam;
+        }
+
+        const orderBy: any = (() => {
+            switch (sortParam) {
+                case "name":
+                    return { name: order };
+                case "email":
+                    return { email: order };
+                case "role":
+                    return { role: order };
+                case "createdAt":
+                default:
+                    return { createdAt: order };
+            }
+        })();
+
+        const [users, total] = await Promise.all([
+            prisma.user.findMany({
+                where,
+                orderBy,
+                ...(isAll ? {} : { skip: (page - 1) * limit, take: limit }),
+                select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                    role: true,
+                    createdAt: true,
+                    _count: {
+                        select: { sessions: true }
+                    }
                 }
+            }),
+            prisma.user.count({ where })
+        ]);
+
+        return NextResponse.json({
+            status: true,
+            message: "Users fetched successfully",
+            data: users,
+            meta: {
+                total,
+                page: isAll ? 1 : page,
+                limit: isAll ? total : limit,
+                totalPages: isAll ? 1 : Math.ceil(total / limit),
+                hasMore: isAll ? false : page * limit < total
             }
         });
-
-        return NextResponse.json({ status: true, message: "Users fetched successfully", data: users });
     } catch (error) {
         return NextResponse.json({ status: false, message: "Failed to fetch users", error: "Failed to fetch users" }, { status: 500 });
     }

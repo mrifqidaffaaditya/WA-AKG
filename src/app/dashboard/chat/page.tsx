@@ -34,7 +34,7 @@ export default async function ChatPage() {
     }
 
     return (
-        <div className="-m-3 sm:-m-4 lg:-m-6 h-[calc(100dvh-4rem)] min-h-0 overflow-hidden">
+        <div className="-m-3 sm:-m-4 lg:-m-6 h-[calc(var(--app-vvh,100dvh)_-_3.5rem)] min-h-0 overflow-hidden">
             <ChatLayoutClient key={validSessionId} sessionId={validSessionId} />
         </div>
     );
