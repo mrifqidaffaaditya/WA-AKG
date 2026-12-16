@@ -252,6 +252,8 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
     const [loadingMore, setLoadingMore] = useState(false);
     const [oldestTimestamp, setOldestTimestamp] = useState<string | null>(null);
     const [autoScroll, setAutoScroll] = useState(true);
+    const autoScrollRef = useRef(true);
+    const lastScrollTopRef = useRef(0);
     const [newMsgBadge, setNewMsgBadge] = useState(false);
 
     // Media confirmation dialog state
@@ -358,14 +360,45 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
         };
     }, [sessionId, jid, socket, joinSession, fetchMessages]);
 
-    useEffect(() => { if (autoScroll) scrollToBottom(false); }, [messages, autoScroll, scrollToBottom]);
+    useEffect(() => {
+        autoScrollRef.current = autoScroll;
+        if (autoScroll) scrollToBottom(false);
+    }, [messages, autoScroll, scrollToBottom]);
+
+    // Keep the newest message visible when the list box resizes: the mobile
+    // keyboard opening (--app-vvh) and the growing textarea both shrink it.
+    useEffect(() => {
+        const el = scrollRef.current;
+        if (!el || typeof ResizeObserver === "undefined") return;
+        let raf = 0;
+        const ro = new ResizeObserver(() => {
+            if (!autoScrollRef.current) return;
+            cancelAnimationFrame(raf);
+            raf = requestAnimationFrame(() => scrollToBottom(false));
+        });
+        ro.observe(el);
+        return () => {
+            ro.disconnect();
+            cancelAnimationFrame(raf);
+        };
+    }, [scrollToBottom]);
 
     const handleScroll = useCallback(() => {
         const el = scrollRef.current;
         if (!el) return;
-        const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
-        setAutoScroll(atBottom);
-        if (atBottom) setNewMsgBadge(false);
+        const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        const scrolledUp = el.scrollTop < lastScrollTopRef.current - 4;
+        lastScrollTopRef.current = el.scrollTop;
+        if (atBottom) {
+            setAutoScroll(true);
+            autoScrollRef.current = true;
+            setNewMsgBadge(false);
+        } else if (scrolledUp) {
+            // Only an intentional upward scroll detaches from the bottom; a
+            // shrinking viewport (keyboard) must not be treated as one.
+            setAutoScroll(false);
+            autoScrollRef.current = false;
+        }
         if (el.scrollTop < 100 && hasMore && !loadingMore && oldestTimestamp) {
             const prevHeight = el.scrollHeight;
             fetchMessages(oldestTimestamp).then(() => {
@@ -379,6 +412,7 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
         try {
             await sendChatMessage(sessionId, jid, input, replyingTo?.keyId);
             setInput("");
+            if (inputRef.current) inputRef.current.style.height = "36px";
             setReplyingTo(null);
             setTimeout(() => fetchMessages(), 800);
         } catch (e: any) { toast.error(e.message || "Failed to send"); }
@@ -810,7 +844,20 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                             </div>
                         )}
                         <div className="flex items-end gap-2 p-1 rounded-md border border-input bg-background focus-within:border-ring transition-colors">
-                            <textarea ref={inputRef} value={input} onChange={(e) => { setInput(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 120) + "px"; }}
+                            <textarea ref={inputRef} value={input} onChange={(e) => {
+                                setInput(e.target.value);
+                                const el = e.target;
+                                el.style.height = "auto";
+                                el.style.height = Math.min(el.scrollHeight, 120) + "px";
+                                if (autoScrollRef.current) requestAnimationFrame(() => scrollToBottom(false));
+                            }}
+                                onFocus={() => {
+                                    // Typing should always keep the latest message in view,
+                                    // including after the mobile keyboard shrinks the viewport.
+                                    setAutoScroll(true);
+                                    autoScrollRef.current = true;
+                                    requestAnimationFrame(() => scrollToBottom(false));
+                                }}
                                 onKeyDown={handleKeyDown} placeholder={t("typePlaceholder")} rows={1} style={{ minHeight: "36px", maxHeight: "120px" }}
                                 className="flex-1 resize-none bg-transparent px-2 py-2 text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none leading-normal" />
                         </div>

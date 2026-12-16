@@ -1,3 +1,37 @@
+## [v1.8.0-beta.1] - 2026-12-16
+
+WA-AKG v1.8.0-beta.1 is a beta release that rebuilds the entire interface on a new global design direction, adds server-side search, filters, sorting and pagination across the app, and fixes several mobile and realtime issues.
+
+### Added
+- **Global design direction (`DESIGN.md`)**: "operator console" identity with graphite neutrals, one Signal Green accent, hairline surfaces, square LED status indicators, Geist Sans/Mono typography, and dial ENERGY 2 / RHYTHM 2 / MOTION 1.
+- **Theme toggle** with dark mode as the default and a full light-mode equivalent, including an anti-flash script in the root layout.
+- **Server-side search, filters, sort and pagination** on sessions, session access, chat list, contacts, inbox, groups, labels, users, notifications, autoreply, scheduler, media, webhook logs, API docs and broadcast (history, templates and recipients).
+  - List APIs accept `q`, filter fields, `sort`/`order`, `page`/`limit` and return additive `total` / `hasMore` metadata while keeping the existing `data` response shape.
+  - Shared list helpers in `search-filter.tsx`: debounced search (250 ms), filter chips, reset, pagination, and separate empty vs filtered-empty states.
+- **Mobile session selector**: below 640 px the navbar selector opens a bottom sheet with search by name or session ID instead of a popper that fought touch scrolling.
+- **Database indexes (14)** for frequently filtered/searched columns: `Session(userId, createdAt)`, `Session(status)`, `Contact(sessionId, name)`, `Group(sessionId, subject)`, `AutoReply(sessionId, keyword)`, `ScheduledMessage(sessionId, status)`, `ScheduledMessage(sessionId, sendAt)`, `Label(sessionId, createdAt)`, `Notification(userId, createdAt)`, `Notification(userId, read)`, `WebhookLog(webhookId, status)`, `BroadcastLog(sessionId, status)`, `BroadcastRecipient(broadcastLogId, status)`, `BroadcastTemplate(sessionId, createdAt)`.
+- New i18n keys for the redesigned pages and list toolbars in `en`, `id` and `pt-BR`.
+
+### Changed
+- **Design tokens (`globals.css`)**: new light/dark palettes, 8 px radius base, new `led`, `led-live`, `led-warn`, `led-error`, `led-idle`, `tnum` utilities; glassmorphism, gradient text, float and pulse-glow utilities removed.
+- **Dashboard shell**: flat 240 px sidebar (64 px collapsed), 56 px solid topbar, flat mobile sheet navigation, ambient background blobs removed.
+- **All pages redesigned**: landing, login, register, all 24 dashboard pages, docs, terms, privacy, not-found, error and global-error, swagger wrapper. Cards are hairline surfaces, shadows only on overlays, icon-only buttons labelled for accessibility, tap targets 44 px on mobile, tables collapse into compact rows.
+- **Chat**: flat message bubbles with hairline borders, solid input bar, keyboard-aware layout via `interactiveWidget: "resizes-content"` and the `--app-vvh` visual-viewport variable, and `body` uses `min-h-dvh`.
+- **Label chats API**: removed per-label N+1 queries in favour of one contact lookup.
+- Version bumped to 1.8.0-beta.1 across `package.json`, `package-lock.json`, OpenAPI info and README badge.
+
+### Fixed
+- **Mobile chat keyboard gap**: the space between keyboard and composer is gone on Android Chrome and iOS Safari.
+- **Chat auto-scroll on mobile typing**: focusing or typing in the composer, opening the keyboard and growing the textarea now keep the newest message pinned to the bottom; only an intentional upward scroll detaches auto-scroll, and the textarea height resets after sending.
+- **Session realtime updates**: clients now join socket rooms after the session list loads (and re-join after reconnect) so `connection.update` status and QR changes arrive live; the navbar session selector also reflects live status.
+- Mobile session selector no longer jumps the viewport while scrolling.
+
+### Performance
+- Server-side pagination and count queries replace loading entire lists into the browser for the sessions, contacts, groups, labels, users, notifications, autoreply, scheduler, chat list, media, webhook log, broadcast history and API docs lists.
+- Composite Prisma indexes added for the new filter and sort paths (see Added).
+
+---
+
 ## [v1.7.2-beta.1] - 2026-12-15
 
 WA-AKG v1.7.2-beta.1 is a beta release that introduces **WhatsApp sound stickers** (stickers with sound) and a dashboard-wide UI/UX refresh focused on mobile usability, especially in the live chat panel.
