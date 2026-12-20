@@ -1,3 +1,51 @@
+## [v1.8.0] - 2026-12-20
+
+WA-AKG v1.8.0 is the first stable release of the 1.8 line. It closes all 13 open security advisories, redesigns the whole interface on the operator-console design language, adds server-side search, filters, sorting and pagination, sound stickers, a real dashboard preview with SEO metadata, and moves API documentation rendering to the server. It includes every change from v1.7.2-beta.1 and v1.8.0-beta.1 through v1.8.0-beta.4.
+
+### Security
+All 13 open repository advisories are fixed in this release:
+- **Broadcast template IDOR (GHSA-hq2w-84rj-6x23 high, GHSA-28gx-hchg-47c7 medium, GHSA-f939-rj48-97jg high)**: `GET`/`PUT`/`DELETE /api/messages/{sessionId}/broadcast/templates[/{templateId}]` now look templates up inside the caller's scope (that session's templates, the caller's own templates, or global ones) instead of by bare template id. Foreign templates return `404`; global templates are readable by everyone but only `SUPERADMIN` can modify or delete them.
+- **Broadcast upload path traversal (GHSA-3gfq-xxh9-qpq7 critical)**: upload filenames use a sanitized session slug plus a strict extension allowlist, writes are confined to `data/media`, and `canAccessSession` runs before any file write.
+- **Broadcast `mediaUrl` local file read (GHSA-m92j-qm65-r9rv high)**: only `/api/media/` paths and `http(s)` URLs are accepted; a `mediaUrl` that cannot be materialized into a buffer is rejected with `400` instead of reaching Baileys.
+- **Media URL local file read via reply/autoreply (GHSA-49fm-mp8x-p3hh critical)**: message `mediaUrl` inputs go through `materializeSafeMediaPayload` and the reply route; autoreply media is scoped and fetched through the SSRF-safe loader.
+- **Webhook test SSRF with full response disclosure (GHSA-ccjm-wfv6-qf2v high)**: webhook test URLs are validated with `validateSafeUrl` and fetched with `redirect: "manual"` so internal responses are not returned.
+- **Unauthenticated Socket.IO room join (GHSA-wmvv-wg8q-hqpv high)**: socket connections authenticate and `join-session` calls `canAccessSession` before exposing session rooms.
+- **Shared collaborators on session management (GHSA-jcc6-xhpc-cmqc high)**: `PATCH`/`DELETE /api/sessions/{sessionId}/settings` and `POST /api/sessions/{sessionId}/{action}` require `isSessionOwner`.
+- **Session id namespace collision (GHSA-c7xh-4972-89pv high)**: custom session ids must be 3-64 character slugs and are rejected when they collide with an existing `Session.id` or `Session.sessionId`; access management resolves sessions within the caller's own rows.
+- **Owner credentials leaked to shared users (GHSA-34jc-f6xq-5p4q medium, GHSA-6wx5-hpm3-47jx high)**: session detail strips `webhooks[].secret`, `botConfig.removeBgApiKey` and `qr` for non-owners; the webhook list returns `secret` only to its creator or an admin.
+- **Inbound media resource exhaustion (GHSA-qcm2-xwhj-q943 high)**: inbound media above 50 MB is skipped before and after download, and `#sticker` no longer disables sharp's pixel limit.
+
+### Added
+- **Sound stickers**: `POST /api/messages/{sessionId}/{jid}/audio-sticker` with WebP + Ogg/Opus pipeline, Baileys protobuf codec hook, incoming sound sticker storage/preview, play/pause in chat, and Plain/Sound mode in the sticker dashboard.
+- **Global design direction**: operator-console identity (graphite neutrals, Signal Green accent, hairline surfaces, square LED status indicators, Geist Sans/Mono), dark default with a full light-mode theme toggle and anti-flash script.
+- **Server-side search, filters, sort and pagination** on sessions, session access, chat list, contacts, inbox, groups, labels, users, notifications, autoreply, scheduler, media, webhook logs, API docs and broadcast (history, templates, recipients), with additive `total`/`hasMore` metadata and the shared `search-filter.tsx` toolbar.
+- **Mobile session selector** as a bottom sheet with search by name or session ID.
+- **14 composite database indexes** for the new filtered/sorted list paths.
+- **Landing page**: real dashboard preview (`public/preview-dashboard.png`, matching the shipped dashboard UI), Open Graph/Twitter share image (`public/og-image.png`), JSON-LD `WebSite` + `SoftwareApplication` when indexing is enabled.
+- **SEO**: canonical URLs for `/`, `/docs`, `/privacy` and `/terms`; `robots.txt` allows public pages and disallows `/dashboard/`, `/api/`, `/auth/`, `/swagger/` when `NEXT_PUBLIC_ALLOW_INDEXING=true`; sitemap includes `/swagger`.
+- Translations for the new pages and toolbars in `en`, `id` and `pt-BR`.
+
+### Changed
+- **All pages redesigned** (landing, auth, 24 dashboard pages, docs, terms, privacy, error pages, swagger wrapper) with the new tokens and utilities; glassmorphism and gradient utilities removed.
+- **Chat layout** is full-bleed and keyboard-aware (`interactiveWidget: "resizes-content"`, `--app-vvh`, `min-h-dvh` body), with compact mobile panels.
+- **Label chats API** uses one contact lookup instead of per-label N+1 queries.
+
+### Performance
+- **`/docs` server rendering**: the 143 KB `API_DOCUMENTATION.md` is converted to HTML once per process with `unified` + `remark-gfm` and cached; `react-markdown`/`remark-gfm` are no longer shipped to the browser and the content is no longer re-parsed on the device. Typography moved into `.docs-content` rules in `globals.css`, so the generated HTML is 307 KB instead of 1 MB, and the 324 copy buttons are plain buttons handled by one delegated click listener. Warm TTFB is ~55-95 ms (HTML gzip ~74 KB).
+- No new dependency was added for the docs renderer.
+
+### Fixed
+- **Baileys 405 `Connection Failure`**: resolves the WhatsApp Web client version from `fetchLatestWaWebVersion()` (falling back to `fetchLatestBaileysVersion()`) so sessions connect instead of failing during the Noise handshake.
+- **Session realtime and reconnect stability**: auth-state storage, instance initialize/reconnect handling, zombie session reconnection, flapping disconnect guard, socket room joins after the session list loads and after reconnect, and DNS-resilient socket setup.
+- **Chat realtime sync**: `message.update` is emitted per message and chats resync on reconnect/focus; newest message stays pinned while typing on mobile and the textarea resets after sending; mobile keyboard gap removed.
+- **Dashboard auto-reply count** now counts rules using the session cuid.
+- **Build**: `systeminformation` marked as a server external so it is not bundled into client chunks.
+- **Docker telemetry**: `HOST_*`/telemetry env defaults documented and wired in `docker-compose.yml` (#136).
+- **Broadcast**: media, audio, document and interactive chat support, recipient import with readable CSV template and onWhatsApp validation (#123, #124), dnd flicker and group chat URL fixes.
+- **Autoreply**: dynamic `{{url:...}}` content (SSRF-safe, 8 s timeout, 100 KB cap) and formatting toolbar.
+
+---
+
 ## [v1.8.0-beta.4] - 2026-12-20
 
 WA-AKG v1.8.0-beta.4 adds a real dashboard preview to the landing page and tightens SEO for indexed deployments.
