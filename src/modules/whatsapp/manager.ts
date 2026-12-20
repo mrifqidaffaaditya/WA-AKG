@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { isValidCustomSessionId } from "@/lib/session-id";
 import { WhatsAppInstance } from "./instance";
 import { Server } from "socket.io";
 import { initScheduler } from "@/lib/cron";
@@ -74,6 +75,21 @@ export class WhatsAppManager {
         }
 
         const sessionId = customSessionId || crypto.randomUUID();
+
+        if (customSessionId) {
+            if (!isValidCustomSessionId(customSessionId)) {
+                throw new Error("Session ID must be 3-64 characters (letters, numbers, - or _)");
+            }
+            // Session.id and Session.sessionId are both accepted as path params; keep the namespaces disjoint
+            // so a user-chosen sessionId can never alias another user's session id (GHSA-c7xh-4972-89pv).
+            const collision = await prisma.session.findFirst({
+                where: { OR: [{ id: customSessionId }, { sessionId: customSessionId }] },
+                select: { id: true }
+            });
+            if (collision) {
+                throw new Error("Session ID already in use");
+            }
+        }
 
         const session = await prisma.session.create({
             data: {

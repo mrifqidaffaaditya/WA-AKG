@@ -404,6 +404,14 @@ export async function downloadAndSaveMedia(message: WAMessage, sessionId: string
 
         let buffer: Buffer | null = null;
         const mediaObj = (messageContent as any)[messageType];
+        const MAX_INBOUND_MEDIA_BYTES = 50 * 1024 * 1024;
+
+        // Skip oversized inbound media before downloading it (unauthenticated senders control this)
+        const declaredLength = Number(mediaObj?.fileLength || 0);
+        if (declaredLength > MAX_INBOUND_MEDIA_BYTES) {
+            logger.warn("Media", `Skipping inbound ${messageType}: declared size ${declaredLength} exceeds ${MAX_INBOUND_MEDIA_BYTES} bytes`);
+            return null;
+        }
 
         // Newsletter media is NOT encrypted — strictly restricted to real @newsletter JIDs
         const isNewsletterJid = message.key.remoteJid?.endsWith("@newsletter");
@@ -445,6 +453,11 @@ export async function downloadAndSaveMedia(message: WAMessage, sessionId: string
 
         if (!buffer) {
             logger.warn("Media", "Buffer is empty/null");
+            return null;
+        }
+
+        if (buffer.length > MAX_INBOUND_MEDIA_BYTES) {
+            logger.warn("Media", `Skipping inbound ${messageType}: downloaded ${buffer.length} bytes exceeds ${MAX_INBOUND_MEDIA_BYTES} bytes`);
             return null;
         }
 
@@ -918,4 +931,3 @@ async function extractQuotedMessageAsync(msg: any, sessionId: string): Promise<a
 
     return null;
 }
-

@@ -177,7 +177,10 @@ export async function POST(request: NextRequest) {
         // Create session for the authenticated user
         const session = await waManager.createSession(user.id, name, sessionId);
         return NextResponse.json({ status: true, message: "Session created successfully", data: session });
-    } catch (error) {
+    } catch (error: any) {
+        if (typeof error?.message === "string" && (error.message.startsWith("Session ID"))) {
+            return NextResponse.json({ status: false, message: error.message, error: error.message }, { status: 400 });
+        }
         console.error("Create session error:", error);
         return NextResponse.json({ status: false, message: "Failed to create session", error: "Failed to create session" }, { status: 500 });
     }

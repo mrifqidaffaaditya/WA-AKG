@@ -31,10 +31,11 @@ export async function GET(
             return NextResponse.json({ status: false, message: "Forbidden - Only session owner can manage access" }, { status: 403 });
         }
 
-        // Resolve sessionId slug to DB id
+        // Resolve sessionId slug to DB id (non-admins only match their own rows)
+        const ownerFilter = user.role === "SUPERADMIN" ? {} : { userId: user.id };
         const dbSession = await prisma.session.findFirst({
             where: {
-                OR: [{ id: sessionId }, { sessionId: sessionId }]
+                OR: [{ id: sessionId, ...ownerFilter }, { sessionId: sessionId, ...ownerFilter }]
             },
             select: { id: true, sessionId: true, name: true, userId: true }
         });
@@ -143,10 +144,11 @@ export async function POST(
 
         const { email } = parseResult.data;
 
-        // Resolve session
+        // Resolve session (non-admins only match their own rows)
+        const ownerFilter = user.role === "SUPERADMIN" ? {} : { userId: user.id };
         const dbSession = await prisma.session.findFirst({
             where: {
-                OR: [{ id: sessionId }, { sessionId: sessionId }]
+                OR: [{ id: sessionId, ...ownerFilter }, { sessionId: sessionId, ...ownerFilter }]
             },
             select: { id: true, userId: true, name: true }
         });

@@ -1,3 +1,20 @@
+## [v1.8.0-beta.3] - 2026-12-20
+
+WA-AKG v1.8.0-beta.3 is a security beta that fixes the remaining open advisories: broadcast upload path traversal, local file read through `mediaUrl`, collaborator session takeover, session id namespace collision, credential leaks to shared users, and inbound media resource exhaustion.
+
+### Security
+- **Broadcast upload path traversal (GHSA-3gfq-xxh9-qpq7, critical)**: upload filenames use a sanitized session slug and a strict extension allowlist, writes are confined to `data/media`, and `canAccessSession` runs before any file write.
+- **Broadcast `mediaUrl` local file read (GHSA-m92j-qm65-r9rv, high)**: only `/api/media/` paths and `http(s)` URLs are accepted; a `mediaUrl` that cannot be materialized into a buffer is rejected with `400` instead of being passed to Baileys.
+- **Shared collaborators on session management (GHSA-jcc6-xhpc-cmqc, high)**: `PATCH`/`DELETE /api/sessions/{sessionId}/settings` and `POST /api/sessions/{sessionId}/{action}` now require `isSessionOwner`.
+- **Session id namespace collision (GHSA-c7xh-4972-89pv, high)**: custom session ids must be 3-64 character slugs and are rejected when they collide with an existing `Session.id` or `Session.sessionId`; access management resolves sessions within the caller's own rows.
+- **Owner credentials leaked to shared users (GHSA-34jc-f6xq-5p4q, GHSA-6wx5-hpm3-47jx)**: session detail strips `webhooks[].secret`, `botConfig.removeBgApiKey` and `qr` for non-owners; the webhook list returns `secret` only to its creator or an admin.
+- **Inbound media exhaustion (GHSA-qcm2-xwhj-q943, high)**: inbound media above 50 MB is skipped before/after download, and `#sticker` no longer disables sharp's pixel limit.
+
+### Changed
+- Version bumped to 1.8.0-beta.3 across `package.json`, `package-lock.json`, OpenAPI info and README badge.
+
+---
+
 ## [v1.8.0-beta.2] - 2026-12-20
 
 WA-AKG v1.8.0-beta.2 is a security beta that closes a cross-tenant broadcast template access issue (GHSA-hq2w-84rj-6x23).
