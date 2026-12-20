@@ -261,7 +261,7 @@ export default function Home() {
               <div className="overflow-hidden rounded-lg border border-border bg-card">
                 <Image
                   src="/preview-dashboard.png"
-                  alt="WA-AKG dashboard preview: session list with connected and stopped WhatsApp sessions, status indicators, message counts and recent API calls"
+                  alt="WA-AKG dashboard: session totals and connection status, quick actions, and a session list showing connected, stopped and logged-out WhatsApp sessions"
                   width={1600}
                   height={1000}
                   priority
@@ -270,7 +270,7 @@ export default function Home() {
                 />
               </div>
               <figcaption className="mt-3 text-xs text-muted-foreground">
-                Sessions dashboard — live connection state, message counts and API activity from the current build.
+                Dashboard — session status, quick actions and recent sessions from the current build.
               </figcaption>
             </figure>
           </div>
