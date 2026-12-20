@@ -2,6 +2,7 @@ import { NextResponse, NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { templateAccessWhere } from "@/lib/broadcast-template-access";
 import { z } from "zod";
 
 const createTemplateSchema = z.object({
@@ -144,6 +145,13 @@ export async function DELETE(
         const id = searchParams.get("id");
         if (!id) {
             return NextResponse.json({ status: false, message: "Template ID is required", error: "Missing ID" }, { status: 400 });
+        }
+
+        const existing = await prisma.broadcastTemplate.findFirst({
+            where: { AND: [{ id }, templateAccessWhere(user.id, user.role, sessionId, true)] }
+        });
+        if (!existing) {
+            return NextResponse.json({ status: false, message: "Template not found", error: "Template not found" }, { status: 404 });
         }
 
         await prisma.broadcastTemplate.delete({

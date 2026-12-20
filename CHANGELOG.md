@@ -1,3 +1,16 @@
+## [v1.8.0-beta.2] - 2026-12-20
+
+WA-AKG v1.8.0-beta.2 is a security beta that closes a cross-tenant broadcast template access issue (GHSA-hq2w-84rj-6x23).
+
+### Security
+- **Broadcast templates IDOR (GHSA-hq2w-84rj-6x23, high)**: `GET`/`PUT`/`DELETE /api/messages/{sessionId}/broadcast/templates/{templateId}` and `DELETE /api/messages/{sessionId}/broadcast/templates?id=` now look up the template inside the caller's scope (templates of that session, the caller's own templates, or global ones) instead of by bare template id. Foreign templates return `404` instead of being readable, overwritable or deletable.
+- Global templates (no `userId`/`sessionId`) stay readable by everyone but can only be modified or deleted by `SUPERADMIN`.
+
+### Changed
+- Version bumped to 1.8.0-beta.2 across `package.json`, `package-lock.json`, OpenAPI info and README badge.
+
+---
+
 ## [v1.8.0-beta.1] - 2026-12-16
 
 WA-AKG v1.8.0-beta.1 is a beta release that rebuilds the entire interface on a new global design direction, adds server-side search, filters, sorting and pagination across the app, and fixes several mobile and realtime issues.
