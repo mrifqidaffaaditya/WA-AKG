@@ -1,3 +1,20 @@
+## [v1.8.0-beta.4] - 2026-12-20
+
+WA-AKG v1.8.0-beta.4 adds a real dashboard preview to the landing page and tightens SEO for indexed deployments.
+
+### Added
+- Landing page dashboard preview (`public/preview-dashboard.png`, 1600×1000) replacing the placeholder frame, with descriptive alt text and responsive sizing.
+- Open Graph / Twitter card image (`public/og-image.png`, 1200×630) for link previews.
+- JSON-LD structured data (`WebSite` + `SoftwareApplication`) on the landing page when indexing is enabled.
+- Canonical URLs on the landing page, API docs, privacy and terms pages.
+
+### Changed
+- `robots.txt`: with `NEXT_PUBLIC_ALLOW_INDEXING=true` it allows public pages, disallows `/dashboard/`, `/api/`, `/auth/` and `/swagger/`, and points to the sitemap; otherwise it disallows everything.
+- Sitemap includes `/swagger` and raises `/docs` priority.
+- Open Graph and Twitter metadata now carry the share image site-wide.
+
+---
+
 ## [v1.8.0-beta.3] - 2026-12-20
 
 WA-AKG v1.8.0-beta.3 is a security beta that fixes the remaining open advisories: broadcast upload path traversal, local file read through `mediaUrl`, collaborator session takeover, session id namespace collision, credential leaks to shared users, and inbound media resource exhaustion.

@@ -1,25 +1,67 @@
 import Link from "next/link";
+import Image from "next/image";
 import { Github } from "lucide-react";
 import fs from "fs";
 import path from "path";
+
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://wa-akg.app";
 
 export const metadata = {
   title: "Self-hosted WhatsApp gateway",
   description:
     "Run your own WhatsApp gateway: multi-session dashboard, auto-reply, scheduler, broadcast, webhooks, and a REST API. Self-hosted and MIT licensed.",
+  alternates: {
+    canonical: "/",
+  },
   openGraph: {
     title: "WA-AKG | Self-hosted WhatsApp gateway",
     description:
       "Self-hosted WhatsApp gateway with a session dashboard, auto-reply, broadcast, webhooks, and a REST API.",
     type: "website",
-    url: process.env.NEXT_PUBLIC_APP_URL || "https://wa-akg.app",
+    url: APP_URL,
+    siteName: "WA-AKG",
+    locale: "en_US",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "WA-AKG self-hosted WhatsApp Gateway dashboard preview",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "WA-AKG | Self-hosted WhatsApp gateway",
     description:
       "Self-hosted WhatsApp gateway with a session dashboard, auto-reply, broadcast, webhooks, and a REST API.",
+    images: ["/og-image.png"],
   },
+};
+
+const STRUCTURED_DATA = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${APP_URL}/#website`,
+      url: APP_URL,
+      name: "WA-AKG",
+      description:
+        "Self-hosted WhatsApp Gateway with multi-session dashboard, REST API, broadcast, auto-reply, scheduler and webhooks.",
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: "WA-AKG",
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Linux, macOS, Windows (Node.js 20+)",
+      url: APP_URL,
+      license: "https://opensource.org/licenses/MIT",
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      description:
+        "Self-hosted WhatsApp gateway built on Baileys with multi-session management, broadcast, auto-reply, scheduler, webhooks and a REST API.",
+    },
+  ],
 };
 
 const PRIMARY_ACTION =
@@ -127,6 +169,12 @@ export default function Home() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
+      {process.env.NEXT_PUBLIC_ALLOW_INDEXING === "true" && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}
+        />
+      )}
       <header className="border-b border-border bg-background">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Wordmark />
@@ -210,13 +258,19 @@ export default function Home() {
             </div>
 
             <figure>
-              <div className="flex aspect-[16/10] items-center justify-center rounded-lg border border-border bg-muted/40">
-                <span className="font-mono text-xs text-muted-foreground">
-                  [REAL SCREENSHOT]
-                </span>
+              <div className="overflow-hidden rounded-lg border border-border bg-card">
+                <Image
+                  src="/preview-dashboard.png"
+                  alt="WA-AKG dashboard preview: session list with connected and stopped WhatsApp sessions, status indicators, message counts and recent API calls"
+                  width={1600}
+                  height={1000}
+                  priority
+                  sizes="(min-width: 1024px) 620px, (min-width: 640px) 90vw, 100vw"
+                  className="h-auto w-full"
+                />
               </div>
               <figcaption className="mt-3 text-xs text-muted-foreground">
-                Dashboard capture from the current build has not been taken yet.
+                Sessions dashboard — live connection state, message counts and API activity from the current build.
               </figcaption>
             </figure>
           </div>

@@ -3,14 +3,20 @@ import { ArrowLeft } from "lucide-react";
 
 export const metadata = {
     title: "Terms of Service | WA-AKG",
+    alternates: {
+        canonical: "/terms",
+    },
     description: "Terms of Service for WA-AKG self-hosted WhatsApp Gateway. Usage guidelines, security requirements, and acceptable use policy.",
     openGraph: {
         title: "Terms of Service | WA-AKG",
         description: "Terms of Service for WA-AKG self-hosted WhatsApp Gateway.",
         type: "website",
+        url: `${process.env.NEXT_PUBLIC_APP_URL || "https://wa-akg.app"}/terms`,
+        images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Terms of Service | WA-AKG" }],
     },
     twitter: {
         card: "summary_large_image",
+        images: ["/og-image.png"],
         title: "Terms of Service | WA-AKG",
         description: "Terms of Service for WA-AKG self-hosted WhatsApp Gateway.",
     },

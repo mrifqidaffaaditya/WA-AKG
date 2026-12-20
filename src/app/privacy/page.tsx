@@ -3,14 +3,20 @@ import { ArrowLeft } from "lucide-react";
 
 export const metadata = {
     title: "Privacy Policy | WA-AKG",
+    alternates: {
+        canonical: "/privacy",
+    },
     description: "Privacy Policy for WA-AKG self-hosted WhatsApp Gateway. Zero-tracking architecture, data ownership, and security practices.",
     openGraph: {
         title: "Privacy Policy | WA-AKG",
         description: "Privacy Policy for WA-AKG self-hosted WhatsApp Gateway.",
         type: "website",
+        url: `${process.env.NEXT_PUBLIC_APP_URL || "https://wa-akg.app"}/privacy`,
+        images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Privacy Policy | WA-AKG" }],
     },
     twitter: {
         card: "summary_large_image",
+        images: ["/og-image.png"],
         title: "Privacy Policy | WA-AKG",
         description: "Privacy Policy for WA-AKG self-hosted WhatsApp Gateway.",
     },
