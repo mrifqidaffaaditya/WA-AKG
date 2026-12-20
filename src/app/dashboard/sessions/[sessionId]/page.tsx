@@ -4,13 +4,13 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { toast } from "sonner";
-import { ArrowLeft, Play, Square, RotateCcw, LogOut, Power, Trash2, QrCode, Activity, HardDrive, Wifi, MemoryStick, Copy, Check } from "lucide-react";
+import { ArrowLeft, Play, Square, RotateCcw, LogOut, Trash2, Activity, Wifi, MemoryStick, Copy, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { io, Socket } from "socket.io-client";
+import { io } from "socket.io-client";
 import { QRCodeSVG } from "qrcode.react";
 import { useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -37,6 +37,13 @@ type SessionDetail = {
     hasInstance: boolean;
 };
 
+function statusLedClass(status: string) {
+    if (status === "CONNECTED") return "led-live";
+    if (status === "SCAN_QR" || status === "CONNECTING" || status === "STARTING") return "led-warn";
+    if (status === "STOPPED" || status === "ZOMBIE") return "led-error";
+    return "led-idle";
+}
+
 export default function SessionDetailPage() {
     const t = useTranslations("sessions.detail");
     const tCommon = useTranslations("common");
@@ -47,7 +54,6 @@ export default function SessionDetailPage() {
     const [session, setSession] = useState<SessionDetail | null>(null);
     const [loading, setLoading] = useState(true);
     const [qrCode, setQrCode] = useState<string | null>(null);
-    const [socket, setSocket] = useState<Socket | null>(null);
     const [uptime, setUptime] = useState(0);
     const [systemMetrics, setSystemMetrics] = useState<any>(null);
     const [phoneNumber, setPhoneNumber] = useState("");
@@ -116,8 +122,6 @@ export default function SessionDetailPage() {
                 fetchSession();
             }
         });
-
-        setSocket(socketInstance);
 
         // Uptime counter
         const interval = setInterval(() => {
@@ -204,202 +208,244 @@ export default function SessionDetailPage() {
         return `${d}d ${h}h ${m}m ${s}s`;
     };
 
-    if (loading) return <div className="p-8">{tCommon("loading")}</div>;
-    if (!session) return <div className="p-8">{t("notFound")}</div>;
+    if (loading) {
+        return (
+            <div className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                {tCommon("loading")}
+            </div>
+        );
+    }
+
+    if (!session) {
+        return (
+            <div className="flex flex-col items-center gap-3 p-8 text-center">
+                <p className="text-sm text-muted-foreground">{t("notFound")}</p>
+                <Button asChild variant="outline" className="h-11 rounded-md shadow-none sm:h-9">
+                    <Link href="/dashboard/sessions">{t("back")}</Link>
+                </Button>
+            </div>
+        );
+    }
 
     return (
-        <div className="max-w-4xl mx-auto space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-6">
-                <Button variant="ghost" asChild className="self-start">
+        <div className="mx-auto max-w-4xl space-y-4 sm:space-y-6">
+            <div className="space-y-2">
+                <Button
+                    variant="ghost"
+                    asChild
+                    className="-ml-2 h-11 w-fit rounded-md px-2 text-muted-foreground sm:h-8"
+                >
                     <Link href="/dashboard/sessions">
-                        <ArrowLeft className="mr-2 h-4 w-4" /> {t("back")}
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {t("back")}
                     </Link>
                 </Button>
-                <h1 className="text-xl sm:text-2xl font-bold truncate">
-                    {session.name} <span className="text-gray-400 font-normal text-xs sm:text-sm block sm:inline mt-1 sm:mt-0">({session.sessionId})</span>
-                </h1>
+                <div className="min-w-0">
+                    <h1 className="truncate text-xl font-semibold text-foreground">{session.name}</h1>
+                    <p className="mt-1 truncate font-mono text-xs text-muted-foreground tnum">{session.sessionId}</p>
+                </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {/* Status Card */}
-                <Card className="md:col-span-2">
-                    <CardHeader>
-                        <CardTitle className="flex items-center justify-between">
-                            {t("statusTitle")}
-                            <div className={`px-3 py-1 rounded-full text-xs font-bold ${session.status === 'CONNECTED' ? 'bg-green-100 text-green-700' :
-                                session.status === 'STOPPED' ? 'bg-red-100 text-red-700' :
-                                    'bg-yellow-100 text-yellow-700'
-                                }`}>
-                                {session.status}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                {/* Status */}
+                <section className="rounded-lg border border-border bg-card md:col-span-2">
+                    <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+                        <div className="min-w-0">
+                            <h2 className="text-base font-semibold text-foreground">{t("statusTitle")}</h2>
+                            <p className="mt-1 text-sm text-muted-foreground">{t("statusDesc")}</p>
+                        </div>
+                        <span className="inline-flex shrink-0 items-center gap-2 rounded-sm border border-border px-2 py-1 text-xs font-medium text-foreground">
+                            <span className={cn("led", statusLedClass(session.status))} aria-hidden="true" />
+                            {session.status}
+                        </span>
+                    </div>
+
+                    <div className="space-y-4 px-4 py-4 sm:px-5">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div className="rounded-md border border-border p-4">
+                                <p className="text-xs text-muted-foreground">{t("uptime")}</p>
+                                <p className="mt-1 font-mono text-lg font-medium text-foreground tnum">{formatUptime(uptime)}</p>
                             </div>
-                        </CardTitle>
-                        <CardDescription>{t("statusDesc")}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="p-4 bg-gray-50 rounded-lg">
-                                <span className="text-sm text-gray-500 block">{t("uptime")}</span>
-                                <span className="text-xl font-mono font-medium">{formatUptime(uptime)}</span>
-                            </div>
-                            <div className="p-4 bg-gray-50 rounded-lg">
-                                <span className="text-sm text-gray-500 block">{t("connectedAs")}</span>
-                                <span className="text-lg font-medium truncate">{session.me?.name || session.me?.id || "-"}</span>
+                            <div className="rounded-md border border-border p-4">
+                                <p className="text-xs text-muted-foreground">{t("connectedAs")}</p>
+                                <p className="mt-1 truncate text-sm font-medium text-foreground">
+                                    {session.me?.name || session.me?.id || "-"}
+                                </p>
                             </div>
                         </div>
 
                         {/* System Resource Extension */}
                         {session.status === 'CONNECTED' && systemMetrics && (
-                            <div className="mt-4 pt-4 border-t">
-                                <h4 className="text-sm font-semibold mb-3 flex items-center gap-2"><Activity className="h-4 w-4" /> {t("systemHealth")}</h4>
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                    <div className="bg-slate-50 p-3 rounded border text-center relative overflow-hidden">
-                                        <Wifi className="h-4 w-4 text-slate-400 absolute top-2 right-2" />
-                                        <div className="text-xs text-slate-500">{t("pingState")}</div>
-                                        <div className="font-bold text-green-600 mt-1">{systemMetrics.ping}</div>
+                            <div className="border-t border-border pt-4">
+                                <h3 className="flex items-center gap-2 text-sm font-medium text-foreground">
+                                    <Activity className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                    {t("systemHealth")}
+                                </h3>
+                                <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                    <div className="rounded-md border border-border p-3">
+                                        <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                            <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
+                                            {t("pingState")}
+                                        </dt>
+                                        <dd className="mt-1 font-mono text-base font-medium text-foreground tnum">{systemMetrics.ping}</dd>
                                     </div>
-                                    <div className="bg-slate-50 p-3 rounded border text-center">
-                                        <div className="text-xs text-slate-500">{t("storeContacts")}</div>
-                                        <div className="font-bold text-slate-700 mt-1">{systemMetrics.store?.contacts || 0}</div>
+                                    <div className="rounded-md border border-border p-3">
+                                        <dt className="text-xs text-muted-foreground">{t("storeContacts")}</dt>
+                                        <dd className="mt-1 font-mono text-base font-medium text-foreground tnum">{systemMetrics.store?.contacts || 0}</dd>
                                     </div>
-                                    <div className="bg-slate-50 p-3 rounded border text-center">
-                                        <div className="text-xs text-slate-500">{t("storeChats")}</div>
-                                        <div className="font-bold text-slate-700 mt-1">{systemMetrics.store?.chats || 0}</div>
+                                    <div className="rounded-md border border-border p-3">
+                                        <dt className="text-xs text-muted-foreground">{t("storeChats")}</dt>
+                                        <dd className="mt-1 font-mono text-base font-medium text-foreground tnum">{systemMetrics.store?.chats || 0}</dd>
                                     </div>
-                                    <div className="bg-slate-50 p-3 rounded border text-center relative">
-                                        <MemoryStick className="h-4 w-4 text-slate-400 absolute top-2 right-2 opacity-50" />
-                                        <div className="text-xs text-slate-500">{t("storeMsgs")}</div>
-                                        <div className="font-bold text-slate-700 mt-1">{systemMetrics.store?.messages || 0}</div>
+                                    <div className="rounded-md border border-border p-3">
+                                        <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                            <MemoryStick className="h-3.5 w-3.5" aria-hidden="true" />
+                                            {t("storeMsgs")}
+                                        </dt>
+                                        <dd className="mt-1 font-mono text-base font-medium text-foreground tnum">{systemMetrics.store?.messages || 0}</dd>
                                     </div>
-                                </div>
+                                </dl>
                             </div>
                         )}
 
                         {qrCode && (
-                            <div className="flex flex-col items-center justify-center p-6 border-2 border-dashed rounded-lg bg-white relative group">
-                                <QRCodeSVG value={qrCode} size={256} />
-                                <p className="mt-4 text-sm text-gray-500 animate-pulse">{t("scanInstructionShort")}</p>
+                            <div className="rounded-md border border-dashed border-border p-4 sm:p-6">
+                                <div className="flex flex-col items-center">
+                                    <div className="rounded-sm bg-white p-3">
+                                        <QRCodeSVG value={qrCode} size={224} />
+                                    </div>
+                                    <p className="mt-3 text-sm text-muted-foreground">{t("scanInstructionShort")}</p>
 
-                                <div className="mt-6 pt-6 border-t w-full">
-                                    <div className="flex flex-col items-center gap-3">
-                                        <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">{t("pairingCode")}</div>
-                                        <div className="flex flex-col w-full max-w-sm gap-2 mt-1">
-                                            <div className="flex gap-2">
-                                                <Input
-                                                    placeholder={t("phonePlaceholder")}
-                                                    value={phoneNumber}
-                                                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPhoneNumber(e.target.value)}
-                                                    className="font-mono"
-                                                />
-                                                <Button onClick={handlePairingRequest} disabled={isPairing || !phoneNumber}>
-                                                    {t("linkButton")}
-                                                </Button>
-                                            </div>
-                                            <p className="text-[10px] text-muted-foreground text-center">{t("phoneInstruction")}</p>
+                                    <div className="mt-4 w-full border-t border-border pt-4">
+                                        <p className="text-center text-xs font-medium text-muted-foreground">{t("pairingCode")}</p>
+                                        <div className="mx-auto mt-2 flex max-w-sm flex-col gap-2 sm:flex-row">
+                                            <Input
+                                                placeholder={t("phonePlaceholder")}
+                                                value={phoneNumber}
+                                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPhoneNumber(e.target.value)}
+                                                className="h-11 rounded-md font-mono sm:h-9"
+                                            />
+                                            <Button
+                                                onClick={handlePairingRequest}
+                                                disabled={isPairing || !phoneNumber}
+                                                className="h-11 rounded-md shadow-none sm:h-9"
+                                            >
+                                                {t("linkButton")}
+                                            </Button>
                                         </div>
+                                        <p className="mt-1.5 text-center text-xs text-muted-foreground">{t("phoneInstruction")}</p>
+
                                         {pairingCode && (
-                                            <div className="mt-4 p-4 bg-slate-900 rounded-lg w-full max-w-[320px] text-center border-2 border-slate-700 shadow-xl relative group/code">
-                                                <div className="text-[10px] text-slate-400 uppercase tracking-[0.2em] mb-2 font-semibold">{t("yourPairingCode")}</div>
-                                                <div
-                                                    className="text-3xl font-mono font-bold text-white tracking-[0.3em] flex justify-center cursor-pointer hover:text-blue-400 transition-colors py-2"
-                                                    onClick={() => copyToClipboard(pairingCode)}
-                                                    title={t("clickToCopy")}
-                                                >
-                                                    {pairingCode.toUpperCase().replace('-', '').split('').map((char, i) => (
-                                                        <span key={i} className="flex items-center">
-                                                            {char}
-                                                            {i === 3 && <span className="mx-2 text-slate-600 opacity-50">-</span>}
-                                                        </span>
-                                                    ))}
+                                            <div className="relative mx-auto mt-4 w-full max-w-[320px] rounded-md border border-border bg-muted p-4 text-center">
+                                                <p className="text-xs text-muted-foreground">{t("yourPairingCode")}</p>
+                                                <div className="mt-2 flex items-center justify-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        className="inline-flex items-center justify-center py-1 font-mono text-2xl font-semibold tracking-[0.2em] text-foreground tnum transition-colors hover:text-primary sm:text-3xl"
+                                                        onClick={() => copyToClipboard(pairingCode)}
+                                                        title={t("clickToCopy")}
+                                                        aria-label={t("clickToCopy")}
+                                                    >
+                                                        {pairingCode.toUpperCase().replace('-', '').split('').map((char, i) => (
+                                                            <span key={i} className="flex items-center">
+                                                                {char}
+                                                                {i === 3 && <span className="mx-2 text-muted-foreground">-</span>}
+                                                            </span>
+                                                        ))}
+                                                    </button>
+                                                    <Button
+                                                        type="button"
+                                                        size="icon"
+                                                        variant="ghost"
+                                                        className="h-9 w-9 shrink-0 rounded-md text-muted-foreground"
+                                                        onClick={() => copyToClipboard(pairingCode)}
+                                                        aria-label={t("clickToCopy")}
+                                                        title={t("clickToCopy")}
+                                                    >
+                                                        <Copy className="h-4 w-4" aria-hidden="true" />
+                                                    </Button>
                                                 </div>
-                                                <Button
-                                                    size="icon"
-                                                    variant="ghost"
-                                                    className="absolute top-2 right-2 h-7 w-7 text-slate-500 hover:text-white"
-                                                    onClick={() => copyToClipboard(pairingCode)}
-                                                >
-                                                    <Copy className="h-3.5 w-3.5" />
-                                                </Button>
-                                                <div className="text-[9px] text-slate-500 mt-2 italic">{t("enterCodeOnPhone")}</div>
+                                                <p className="mt-2 text-xs text-muted-foreground">{t("enterCodeOnPhone")}</p>
                                             </div>
                                         )}
                                     </div>
                                 </div>
                             </div>
                         )}
-                    </CardContent>
-                </Card>
+                    </div>
+                </section>
 
-                {/* Actions Panel */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t("controls")}</CardTitle>
-                        <CardDescription>{t("controlsDesc")}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
+                {/* Actions */}
+                <section className="rounded-lg border border-border bg-card">
+                    <div className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 className="text-base font-semibold text-foreground">{t("controls")}</h2>
+                        <p className="mt-1 text-sm text-muted-foreground">{t("controlsDesc")}</p>
+                    </div>
+                    <div className="space-y-2 px-4 py-4 sm:px-5">
                         <Button
                             variant="outline"
-                            className="w-full justify-start text-green-600 hover:text-green-700 hover:bg-green-50"
+                            className="h-11 w-full justify-start rounded-md border-border shadow-none"
                             onClick={() => performAction('start')}
                             disabled={session.status === 'CONNECTED' || session.status === 'SCAN_QR'}
                         >
-                            <Play className="mr-2 h-4 w-4" /> {t("startSession")}
+                            <Play className="h-4 w-4" aria-hidden="true" /> {t("startSession")}
                         </Button>
 
                         <Button
                             variant="outline"
-                            className="w-full justify-start text-orange-600 hover:text-orange-700 hover:bg-orange-50"
+                            className="h-11 w-full justify-start rounded-md border-border shadow-none"
                             onClick={() => performAction('restart')}
                             disabled={!session.hasInstance && session.status !== 'CONNECTED'}
                         >
-                            <RotateCcw className="mr-2 h-4 w-4" /> {t("restartSession")}
+                            <RotateCcw className="h-4 w-4" aria-hidden="true" /> {t("restartSession")}
                         </Button>
 
                         <Button
                             variant="outline"
-                            className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50"
+                            className="h-11 w-full justify-start rounded-md border-border shadow-none"
                             onClick={() => performAction('stop')}
                             disabled={session.status === 'STOPPED'}
                         >
-                            <Square className="mr-2 h-4 w-4" /> {t("stopSession")}
+                            <Square className="h-4 w-4" aria-hidden="true" /> {t("stopSession")}
                         </Button>
 
-                        <div className="border-t my-4 pt-4 space-y-3">
-                            <Button
-                                variant="outline"
-                                className="w-full justify-start"
-                                onClick={() => performAction('logout')}
-                                disabled={session.status !== 'CONNECTED'}
-                            >
-                                <LogOut className="mr-2 h-4 w-4" /> {t("logout")}
-                            </Button>
+                        <div className="my-2 border-t border-border" />
 
-                            <AlertDialog>
-                                <AlertDialogTrigger asChild>
-                                    <Button
-                                        variant="destructive"
-                                        className="w-full justify-start"
-                                    >
-                                        <Trash2 className="mr-2 h-4 w-4" /> {t("deleteSession")}
-                                    </Button>
-                                </AlertDialogTrigger>
-                                <AlertDialogContent>
-                                    <AlertDialogHeader>
-                                        <AlertDialogTitle>{t("deleteConfirmTitle")}</AlertDialogTitle>
-                                        <AlertDialogDescription>
-                                            {t("deleteConfirmDescription")}
-                                        </AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter>
-                                        <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
-                                        <AlertDialogAction onClick={deleteSession} className="bg-red-600 hover:bg-red-700">
-                                            {tCommon("delete")}
-                                        </AlertDialogAction>
-                                    </AlertDialogFooter>
-                                </AlertDialogContent>
-                            </AlertDialog>
-                        </div>
-                    </CardContent>
-                </Card>
+                        <Button
+                            variant="outline"
+                            className="h-11 w-full justify-start rounded-md border-border shadow-none"
+                            onClick={() => performAction('logout')}
+                            disabled={session.status !== 'CONNECTED'}
+                        >
+                            <LogOut className="h-4 w-4" aria-hidden="true" /> {t("logout")}
+                        </Button>
+
+                        <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                                <Button
+                                    variant="destructive"
+                                    className="h-11 w-full justify-start rounded-md shadow-none"
+                                >
+                                    <Trash2 className="h-4 w-4" aria-hidden="true" /> {t("deleteSession")}
+                                </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                                <AlertDialogHeader>
+                                    <AlertDialogTitle>{t("deleteConfirmTitle")}</AlertDialogTitle>
+                                    <AlertDialogDescription>
+                                        {t("deleteConfirmDescription")}
+                                    </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                    <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
+                                    <AlertDialogAction onClick={deleteSession} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                                        {tCommon("delete")}
+                                    </AlertDialogAction>
+                                </AlertDialogFooter>
+                            </AlertDialogContent>
+                        </AlertDialog>
+                    </div>
+                </section>
             </div>
         </div>
     );

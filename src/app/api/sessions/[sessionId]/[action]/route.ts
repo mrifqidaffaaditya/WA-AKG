@@ -1,6 +1,6 @@
 import { NextResponse, NextRequest } from "next/server";
 import { waManager } from "@/modules/whatsapp/manager";
-import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { getAuthenticatedUser, isSessionOwner } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(
@@ -17,10 +17,10 @@ export async function POST(
         const sessionId = resolvedParams.sessionId;
         const action = resolvedParams.action;
 
-        // Verify access
-        const canAccess = await canAccessSession(user.id, user.role, sessionId);
-        if (!canAccess) {
-            return NextResponse.json({ status: false, message: "Forbidden - Cannot access this session", error: "Forbidden - Cannot access this session" }, { status: 403 });
+        // Session lifecycle actions are owner-only
+        const isOwner = await isSessionOwner(user.id, user.role, sessionId);
+        if (!isOwner) {
+            return NextResponse.json({ status: false, message: "Forbidden - Only session owner can control this session", error: "Forbidden - Only session owner can control this session" }, { status: 403 });
         }
 
         // Validate Action

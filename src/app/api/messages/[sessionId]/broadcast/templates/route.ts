@@ -1,6 +1,8 @@
 import { NextResponse, NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { templateAccessWhere } from "@/lib/broadcast-template-access";
 import { z } from "zod";
 
 const createTemplateSchema = z.object({
@@ -29,22 +31,44 @@ export async function GET(
             return NextResponse.json({ status: false, message: "Forbidden", error: "Forbidden" }, { status: 403 });
         }
 
+        const { searchParams } = new URL(request.url);
+        const q = searchParams.get("q")?.trim();
+        const type = searchParams.get("type")?.trim();
+        const limitParam = searchParams.get("limit");
+        const limit = limitParam ? Math.min(parseInt(limitParam) || 20, 100) : undefined;
+        const offset = Math.max(parseInt(searchParams.get("offset") || "0") || 0, 0);
+
         // Return templates created for this session, this user, or global
-        const templates = await prisma.broadcastTemplate.findMany({
-            where: {
-                OR: [
-                    { sessionId },
-                    { sessionId: null, userId: user.id },
-                    { sessionId: null, userId: null }
-                ]
-            },
-            orderBy: { createdAt: "desc" }
-        });
+        const where: Prisma.BroadcastTemplateWhereInput = {
+            OR: [
+                { sessionId },
+                { sessionId: null, userId: user.id },
+                { sessionId: null, userId: null }
+            ]
+        };
+        if (type && type !== "all") where.type = type;
+        if (q) {
+            where.AND = [
+                { OR: [{ name: { contains: q } }, { message: { contains: q } }] }
+            ];
+        }
+
+        const [templates, total] = await Promise.all([
+            prisma.broadcastTemplate.findMany({
+                where,
+                orderBy: { createdAt: "desc" },
+                ...(limit ? { take: limit, skip: offset } : {})
+            }),
+            prisma.broadcastTemplate.count({ where })
+        ]);
 
         return NextResponse.json({
             status: true,
             message: "Templates fetched successfully",
-            data: templates
+            data: templates,
+            total,
+            limit: limit ?? null,
+            offset
         });
     } catch (e: any) {
         console.error("Fetch templates error:", e);
@@ -121,6 +145,13 @@ export async function DELETE(
         const id = searchParams.get("id");
         if (!id) {
             return NextResponse.json({ status: false, message: "Template ID is required", error: "Missing ID" }, { status: 400 });
+        }
+
+        const existing = await prisma.broadcastTemplate.findFirst({
+            where: { AND: [{ id }, templateAccessWhere(user.id, user.role, sessionId, true)] }
+        });
+        if (!existing) {
+            return NextResponse.json({ status: false, message: "Template not found", error: "Template not found" }, { status: 404 });
         }
 
         await prisma.broadcastTemplate.delete({

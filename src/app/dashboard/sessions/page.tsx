@@ -7,10 +7,12 @@ export default async function SessionsPage() {
     const t = await getTranslations("sessions");
 
     return (
-        <div>
-            <h1 className="text-2xl font-bold mb-6">{t("title")}</h1>
+        <div className="space-y-4 sm:space-y-6">
+            <div className="min-w-0">
+                <h1 className="text-xl font-semibold text-foreground">{t("title")}</h1>
+                <p className="mt-1 text-sm text-muted-foreground">{t("activeDescription")}</p>
+            </div>
             <SessionManager user={session?.user} />
         </div>
     );
 }
-

@@ -24,17 +24,61 @@ export async function GET(
             return NextResponse.json({ status: false, message: "Forbidden - Cannot access this session", error: "Forbidden - Cannot access this session" }, { status: 403 });
         }
 
-        const labels = await prisma.label.findMany({
-            where: { sessionId },
-            include: {
-                _count: {
-                    select: { chatLabels: true }
-                }
-            },
-            orderBy: { createdAt: 'desc' }
-        });
+        const { searchParams } = new URL(request.url);
+        const search = (searchParams.get("q") ?? searchParams.get("search") ?? "").trim();
+        const pageRaw = parseInt(searchParams.get("page") || "1", 10);
+        const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+        // Callers that pass no pagination (e.g. chat list label picker) keep getting every label.
+        const limitParam = searchParams.get("limit");
+        const isAll = !limitParam || limitParam === "all";
+        const limitRaw = parseInt(limitParam || "", 10);
+        const limit = isAll ? 0 : Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 100) : 25;
+        const sortParam = searchParams.get("sort") || "createdAt";
+        const order = searchParams.get("order") === "desc" ? "desc" : "asc";
 
-        return NextResponse.json({ status: true, message: "Operation successful", data: { labels } });
+        const where: any = { sessionId };
+        if (search) {
+            where.name = { contains: search };
+        }
+
+        const orderBy: any = (() => {
+            switch (sortParam) {
+                case "name":
+                    return { name: order };
+                case "chats":
+                    return { chatLabels: { _count: order } };
+                case "createdAt":
+                default:
+                    return { createdAt: order };
+            }
+        })();
+
+        const [labels, total] = await Promise.all([
+            prisma.label.findMany({
+                where,
+                include: {
+                    _count: {
+                        select: { chatLabels: true }
+                    }
+                },
+                orderBy,
+                ...(isAll ? {} : { skip: (page - 1) * limit, take: limit })
+            }),
+            prisma.label.count({ where })
+        ]);
+
+        return NextResponse.json({
+            status: true,
+            message: "Operation successful",
+            data: { labels },
+            meta: {
+                total,
+                page: isAll ? 1 : page,
+                limit: isAll ? total : limit,
+                totalPages: isAll ? 1 : Math.ceil(total / limit),
+                hasMore: isAll ? false : page * limit < total
+            }
+        });
 
     } catch (error) {
         console.error("Get labels error:", error);

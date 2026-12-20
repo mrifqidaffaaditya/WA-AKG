@@ -1,6 +1,7 @@
 import { NextResponse, NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { templateAccessWhere } from "@/lib/broadcast-template-access";
 import { z } from "zod";
 
 const updateTemplateSchema = z.object({
@@ -29,8 +30,8 @@ export async function GET(
             return NextResponse.json({ status: false, message: "Forbidden", error: "Forbidden" }, { status: 403 });
         }
 
-        const template = await prisma.broadcastTemplate.findUnique({
-            where: { id: templateId }
+        const template = await prisma.broadcastTemplate.findFirst({
+            where: { AND: [{ id: templateId }, templateAccessWhere(user.id, user.role, sessionId)] }
         });
 
         if (!template) {
@@ -64,6 +65,13 @@ export async function PUT(
         const parseResult = updateTemplateSchema.safeParse(body);
         if (!parseResult.success) {
             return NextResponse.json({ status: false, message: "Validation error", error: parseResult.error.flatten() }, { status: 400 });
+        }
+
+        const existing = await prisma.broadcastTemplate.findFirst({
+            where: { AND: [{ id: templateId }, templateAccessWhere(user.id, user.role, sessionId, true)] }
+        });
+        if (!existing) {
+            return NextResponse.json({ status: false, message: "Template not found", error: "Template not found" }, { status: 404 });
         }
 
         const data = parseResult.data;
@@ -101,6 +109,13 @@ export async function DELETE(
         const canAccess = await canAccessSession(user.id, user.role, sessionId);
         if (!canAccess) {
             return NextResponse.json({ status: false, message: "Forbidden", error: "Forbidden" }, { status: 403 });
+        }
+
+        const existing = await prisma.broadcastTemplate.findFirst({
+            where: { AND: [{ id: templateId }, templateAccessWhere(user.id, user.role, sessionId, true)] }
+        });
+        if (!existing) {
+            return NextResponse.json({ status: false, message: "Template not found", error: "Template not found" }, { status: 404 });
         }
 
         await prisma.broadcastTemplate.delete({

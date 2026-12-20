@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import { useTranslations } from "next-intl";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import {
     AlertDialog,
@@ -26,19 +26,17 @@ import {
     Search,
     Download,
     Eye,
-    HardDrive,
-    Files,
     CheckSquare,
     Square,
     X,
     RefreshCw,
-    FolderOpen,
     ChevronDown,
     ChevronRight,
     User as UserIcon,
     Smartphone,
     Contact,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface MediaFile {
     name: string;
@@ -57,11 +55,16 @@ interface MediaFile {
     url: string;
 }
 
-interface MediaListResponse {
-    files: MediaFile[];
-    totalSize: number;
+interface MediaStats {
     totalCount: number;
+    totalSize: number;
+    image: number;
+    video: number;
+    audio: number;
+    document: number;
 }
+
+const PAGE_SIZE = 50;
 
 function formatFileSize(bytes: number): string {
     if (bytes === 0) return "0 B";
@@ -71,22 +74,11 @@ function formatFileSize(bytes: number): string {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
 }
 
-function getTypeBg(type: string) {
-    switch (type) {
-        case "image": return "bg-blue-500/10";
-        case "video": return "bg-purple-500/10";
-        case "audio": return "bg-orange-500/10";
-        default: return "bg-emerald-500/10";
-    }
-}
-
-function getTypeIcon(type: string) {
-    switch (type) {
-        case "image": return <ImageIcon className="h-5 w-5 text-blue-500" />;
-        case "video": return <Video className="h-5 w-5 text-purple-500" />;
-        case "audio": return <Music className="h-5 w-5 text-orange-500" />;
-        default: return <FileText className="h-5 w-5 text-emerald-500" />;
-    }
+function TypeIcon({ type, className }: { type: MediaFile["type"]; className?: string }) {
+    if (type === "image") return <ImageIcon className={className} aria-hidden="true" />;
+    if (type === "video") return <Video className={className} aria-hidden="true" />;
+    if (type === "audio") return <Music className={className} aria-hidden="true" />;
+    return <FileText className={className} aria-hidden="true" />;
 }
 
 function getSenderDisplay(file: MediaFile, meSentText: string): string {
@@ -121,58 +113,70 @@ interface UserGroup {
 export default function MediaPage() {
     const t = useTranslations("media");
     const tCommon = useTranslations("common");
+    const locale = useLocale();
+
     const [files, setFiles] = useState<MediaFile[]>([]);
-    const [totalSize, setTotalSize] = useState(0);
+    const [stats, setStats] = useState<MediaStats>({ totalCount: 0, totalSize: 0, image: 0, video: 0, audio: 0, document: 0 });
     const [totalCount, setTotalCount] = useState(0);
     const [loading, setLoading] = useState(true);
-    const [searchQuery, setSearchQuery] = useState("");
+    const [loadError, setLoadError] = useState(false);
+    const [page, setPage] = useState(1);
+
+    const [searchInput, setSearchInput] = useState("");
+    const [query, setQuery] = useState("");
     const [filterType, setFilterType] = useState<string>("all");
+    const [sort, setSort] = useState("newest");
+
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [deleting, setDeleting] = useState(false);
     const [previewFile, setPreviewFile] = useState<MediaFile | null>(null);
     const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+    const requestIdRef = useRef(0);
 
-    const fetchMedia = async () => {
+    // Debounce the search box 250ms before hitting the API.
+    useEffect(() => {
+        const id = setTimeout(() => {
+            setQuery(searchInput.trim());
+            setPage(1);
+        }, 250);
+        return () => clearTimeout(id);
+    }, [searchInput]);
+
+    const fetchMedia = useCallback(async () => {
+        const requestId = ++requestIdRef.current;
         setLoading(true);
+        setLoadError(false);
         try {
-            const res = await fetch("/api/media");
+            const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE), sort });
+            if (query) params.set("q", query);
+            if (filterType !== "all") params.set("type", filterType);
+            const res = await fetch(`/api/media?${params.toString()}`);
             if (!res.ok) throw new Error("Failed to fetch");
             const responseData = await res.json();
+            if (requestId !== requestIdRef.current) return;
             const mediaData = responseData?.data || {};
             setFiles(mediaData.files || []);
-            setTotalSize(mediaData.totalSize || 0);
             setTotalCount(mediaData.totalCount || 0);
+            if (mediaData.stats) setStats(mediaData.stats);
         } catch (error) {
+            if (requestId !== requestIdRef.current) return;
             console.error("Failed to load media:", error);
+            setLoadError(true);
             toast.error(t("toastLoadFailed"));
         } finally {
-            setLoading(false);
+            if (requestId === requestIdRef.current) setLoading(false);
         }
-    };
+    }, [page, query, filterType, sort, t]);
 
-    useEffect(() => { fetchMedia(); }, []);
+    useEffect(() => {
+        fetchMedia();
+    }, [fetchMedia]);
 
-    const filteredFiles = useMemo(() => {
-        return files.filter((f) => {
-            const q = searchQuery.toLowerCase();
-            const matchSearch = !q ||
-                f.name.toLowerCase().includes(q) ||
-                f.sessionId.toLowerCase().includes(q) ||
-                f.sessionName.toLowerCase().includes(q) ||
-                f.ownerName.toLowerCase().includes(q) ||
-                f.from.toLowerCase().includes(q) ||
-                (f.fromName || "").toLowerCase().includes(q);
-            const matchType = filterType === "all" || f.type === filterType;
-            return matchSearch && matchType;
-        });
-    }, [files, searchQuery, filterType]);
-
-    // Build 3-level grouping: User → Session → Sender
+    // Build 3-level grouping: User > Session > Sender (current page only).
     const grouped = useMemo((): UserGroup[] => {
         const usersMap: Record<string, UserGroup> = {};
 
-        for (const file of filteredFiles) {
-            // User level
+        for (const file of files) {
             if (!usersMap[file.ownerId]) {
                 usersMap[file.ownerId] = {
                     ownerId: file.ownerId,
@@ -184,7 +188,6 @@ export default function MediaPage() {
             const userGroup = usersMap[file.ownerId];
             userGroup.totalSize += file.size;
 
-            // Session level
             let sessionGroup = userGroup.sessions.find(s => s.sessionId === file.sessionId);
             if (!sessionGroup) {
                 sessionGroup = {
@@ -197,7 +200,6 @@ export default function MediaPage() {
             }
             sessionGroup.totalSize += file.size;
 
-            // Sender level
             const senderKey = file.fromMe ? "_me_" : file.from;
             let senderGroup = sessionGroup.senders.find(s => s.senderKey === senderKey);
             if (!senderGroup) {
@@ -213,16 +215,14 @@ export default function MediaPage() {
             senderGroup.totalSize += file.size;
         }
 
-        // Sort all levels by size desc
         const result = Object.values(usersMap).sort((a, b) => b.totalSize - a.totalSize);
         result.forEach(u => {
             u.sessions.sort((a, b) => b.totalSize - a.totalSize);
             u.sessions.forEach(s => s.senders.sort((a, b) => b.totalSize - a.totalSize));
         });
         return result;
-    }, [filteredFiles, t]);
+    }, [files, t]);
 
-    // Collapse all by default when grouped dependencies change (e.g on initial load or search)
     useEffect(() => {
         const allKeys = new Set<string>();
         grouped.forEach(userGroup => {
@@ -236,6 +236,16 @@ export default function MediaPage() {
         });
         setCollapsed(allKeys);
     }, [grouped]);
+
+    // Close the image preview on Escape.
+    useEffect(() => {
+        if (!previewFile) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setPreviewFile(null);
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [previewFile]);
 
     const toggleCollapse = (key: string) => {
         setCollapsed(prev => {
@@ -285,98 +295,196 @@ export default function MediaPage() {
         finally { setDeleting(false); }
     };
 
-    const stats = useMemo(() => {
-        const r = { image: 0, video: 0, audio: 0, document: 0 };
-        files.forEach(f => r[f.type]++);
-        return r;
-    }, [files]);
+    const hasFilters = filterType !== "all" || query.length > 0;
+    const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+
+    // If a delete emptied the current page, fall back to the last available page.
+    useEffect(() => {
+        if (!loading && page > totalPages) setPage(totalPages);
+    }, [loading, page, totalPages]);
+    const from = totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+    const to = Math.min(page * PAGE_SIZE, totalCount);
+
+    const resetFilters = () => {
+        setFilterType("all");
+        setSearchInput("");
+        setQuery("");
+        setPage(1);
+    };
 
     const ChevronIcon = ({ id }: { id: string }) =>
-        collapsed.has(id) ? <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0" /> : <ChevronDown className="h-4 w-4 text-muted-foreground flex-shrink-0" />;
+        collapsed.has(id)
+            ? <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
+            : <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />;
+
+    const typeFilters = [
+        { key: "all", label: tCommon("all") },
+        { key: "image", label: t("images") },
+        { key: "video", label: t("videos") },
+        { key: "audio", label: t("audio") },
+        { key: "document", label: t("documents") },
+    ];
+
+    const sortOptions = [
+        { value: "newest", label: t("sortNewest") },
+        { value: "oldest", label: t("sortOldest") },
+        { value: "largest", label: t("sortLargest") },
+        { value: "smallest", label: t("sortSmallest") },
+        { value: "name", label: t("sortName") },
+    ];
 
     return (
         <div className="space-y-4 max-w-6xl mx-auto">
             {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div>
-                    <h1 className="text-xl font-bold text-foreground">{t("title")}</h1>
-                    <p className="text-sm text-muted-foreground mt-0.5">{t("subtitle")}</p>
+            <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                    <h1 className="text-xl font-semibold text-foreground">{t("title")}</h1>
+                    <p className="text-sm text-muted-foreground mt-1">{t("subtitle")}</p>
                 </div>
-                <Button variant="outline" size="sm" className="gap-2 self-start" onClick={fetchMedia} disabled={loading}>
-                    <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> {tCommon("refresh")}
+                <Button
+                    variant="outline"
+                    size="sm"
+                    className="shadow-none rounded-md h-11 sm:h-9 px-3 shrink-0"
+                    onClick={fetchMedia}
+                    disabled={loading}
+                    aria-label={tCommon("refresh")}
+                >
+                    <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} aria-hidden="true" />
+                    <span className="hidden sm:inline">{tCommon("refresh")}</span>
                 </Button>
             </div>
 
-            {/* Stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[
-                    { icon: <HardDrive className="h-4 w-4 text-primary" />, bg: "bg-primary/10", value: formatFileSize(totalSize), label: t("totalStorage") },
-                    { icon: <Files className="h-4 w-4 text-blue-500" />, bg: "bg-blue-500/10", value: totalCount, label: t("totalFiles") },
-                    { icon: <ImageIcon className="h-4 w-4 text-blue-500" />, bg: "bg-blue-500/10", value: stats.image, label: t("images") },
-                    { icon: <Video className="h-4 w-4 text-purple-500" />, bg: "bg-purple-500/10", value: stats.video + stats.audio + stats.document, label: t("other") },
-                ].map((s) => (
-                    <Card key={s.label} className="border-border/40">
-                        <CardContent className="p-3 flex items-center gap-3">
-                            <div className={`h-9 w-9 rounded-lg ${s.bg} flex items-center justify-center`}>{s.icon}</div>
-                            <div>
-                                <p className="text-lg font-bold text-foreground">{s.value}</p>
-                                <p className="text-[10px] text-muted-foreground uppercase tracking-wider">{s.label}</p>
-                            </div>
-                        </CardContent>
-                    </Card>
-                ))}
+            {/* Stats: whole library, not just the visible page */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                <div className="border border-border rounded-lg bg-card px-3 py-2.5">
+                    <p className="text-xs text-muted-foreground">{t("totalStorage")}</p>
+                    <p className="mt-1 text-base font-semibold font-mono tnum text-foreground">{formatFileSize(stats.totalSize)}</p>
+                </div>
+                <div className="border border-border rounded-lg bg-card px-3 py-2.5">
+                    <p className="text-xs text-muted-foreground">{t("totalFiles")}</p>
+                    <p className="mt-1 text-base font-semibold font-mono tnum text-foreground">{stats.totalCount}</p>
+                </div>
+                <div className="border border-border rounded-lg bg-card px-3 py-2.5">
+                    <p className="text-xs text-muted-foreground">{t("images")}</p>
+                    <p className="mt-1 text-base font-semibold font-mono tnum text-foreground">{stats.image}</p>
+                </div>
+                <div className="border border-border rounded-lg bg-card px-3 py-2.5">
+                    <p className="text-xs text-muted-foreground">{t("other")}</p>
+                    <p className="mt-1 text-base font-semibold font-mono tnum text-foreground">{stats.video + stats.audio + stats.document}</p>
+                </div>
             </div>
 
             {/* Toolbar */}
-            <div className="flex flex-col sm:flex-row gap-2">
-                <div className="relative flex-1">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                    <Input placeholder={t("searchPlaceholder")} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="h-9 pl-8 text-sm" />
+            <div className="space-y-2.5">
+                <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                    <Input
+                        placeholder={t("searchPlaceholder")}
+                        aria-label={t("searchPlaceholder")}
+                        value={searchInput}
+                        onChange={(e) => setSearchInput(e.target.value)}
+                        className="h-11 sm:h-9 pl-9 text-sm"
+                    />
                 </div>
-                <div className="flex gap-1.5 flex-wrap">
-                    {[
-                        { key: "all", label: tCommon("all") },
-                        { key: "image", label: t("images") },
-                        { key: "video", label: t("videos") },
-                        { key: "audio", label: t("audio") },
-                        { key: "document", label: t("documents") },
-                    ].map((item) => (
-                        <Button key={item.key} variant={filterType === item.key ? "default" : "outline"} size="sm" className="h-9 text-xs capitalize px-3" onClick={() => setFilterType(item.key)}>{item.label}</Button>
-                    ))}
+                <div className="flex flex-wrap items-center gap-2">
+                    {typeFilters.map((item) => {
+                        const active = filterType === item.key;
+                        return (
+                            <button
+                                key={item.key}
+                                type="button"
+                                onClick={() => { setFilterType(item.key); setPage(1); }}
+                                aria-pressed={active}
+                                className={cn(
+                                    "h-11 sm:h-8 px-3 text-xs rounded-sm border transition-colors duration-150",
+                                    active
+                                        ? "bg-secondary text-foreground border-border font-medium"
+                                        : "bg-card text-muted-foreground border-border hover:text-foreground"
+                                )}
+                            >
+                                {active && <span className="led led-live mr-1.5 align-middle" aria-hidden="true" />}
+                                {item.label}
+                            </button>
+                        );
+                    })}
+                    <div className="ml-auto flex items-center gap-2">
+                        <select
+                            aria-label={t("sortLabel")}
+                            value={sort}
+                            onChange={(e) => { setSort(e.target.value); setPage(1); }}
+                            className="h-11 sm:h-8 rounded-md border border-input bg-card px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            {sortOptions.map((opt) => (
+                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                        </select>
+                        {hasFilters && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-11 sm:h-8 px-2 text-xs text-muted-foreground"
+                                onClick={resetFilters}
+                            >
+                                {t("resetFilters")}
+                            </Button>
+                        )}
+                    </div>
                 </div>
             </div>
 
             {/* Selection Bar */}
             {selected.size > 0 && (
-                <div className="flex items-center gap-3 p-2.5 bg-destructive/5 border border-destructive/20 rounded-lg">
-                    <span className="text-sm font-medium">{t("selectedCount", { count: selected.size })}</span>
-                    <Button variant="destructive" size="sm" className="gap-1.5 h-8" onClick={() => setShowDeleteConfirm(true)} disabled={deleting}>
-                        <Trash2 className="h-3.5 w-3.5" /> {deleting ? tCommon("deleting") : tCommon("delete")}
+                <div className="flex flex-wrap items-center gap-2 p-2.5 border border-border rounded-lg bg-card">
+                    <span className="text-sm font-medium flex-1 min-w-0 truncate">{t("selectedCount", { count: selected.size })}</span>
+                    <Button
+                        variant="destructive"
+                        size="sm"
+                        className="shadow-none gap-1.5 h-11 sm:h-8 rounded-md"
+                        onClick={() => setShowDeleteConfirm(true)}
+                        disabled={deleting}
+                    >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        {deleting ? tCommon("deleting") : tCommon("delete")}
                     </Button>
-                    <Button variant="ghost" size="sm" className="h-8" onClick={() => setSelected(new Set())}><X className="h-3.5 w-3.5 mr-1" /> {tCommon("clear")}</Button>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-11 sm:h-8 rounded-md"
+                        onClick={() => setSelected(new Set())}
+                    >
+                        <X className="h-4 w-4 mr-1" aria-hidden="true" />
+                        {tCommon("clear")}
+                    </Button>
                 </div>
             )}
 
             {/* Content */}
-            {loading ? (
-                <div className="space-y-4">
-                    {[1, 2].map(i => (
-                        <div key={i} className="space-y-2">
-                            <Skeleton className="h-12 w-full rounded-lg" />
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 pl-4">
-                                {Array.from({ length: 4 }).map((_, j) => <Skeleton key={j} className="h-36 rounded-lg" />)}
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            ) : grouped.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-20 text-center">
-                    <div className="h-14 w-14 rounded-2xl bg-muted/50 flex items-center justify-center mb-4">
-                        <FolderOpen className="h-7 w-7 text-muted-foreground/40" />
+            {loading && files.length === 0 ? (
+                <div className="space-y-3">
+                    <Skeleton className="h-10 w-full rounded-lg" />
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
+                        {Array.from({ length: 10 }).map((_, j) => <Skeleton key={j} className="h-40 rounded-lg" />)}
                     </div>
+                </div>
+            ) : loadError && files.length === 0 ? (
+                <div className="border border-border rounded-lg bg-card py-16 px-4 flex flex-col items-center text-center gap-3">
+                    <p className="text-sm text-muted-foreground">{t("toastLoadFailed")}</p>
+                    <Button variant="outline" size="sm" className="shadow-none rounded-md h-11 sm:h-9" onClick={fetchMedia}>
+                        <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                        {tCommon("refresh")}
+                    </Button>
+                </div>
+            ) : files.length === 0 ? (
+                <div className="border border-border rounded-lg bg-card py-16 px-4 flex flex-col items-center text-center gap-3">
+                    <FileText className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
                     <p className="text-sm text-muted-foreground">
-                        {searchQuery || filterType !== "all" ? t("emptyFiltered") : t("empty")}
+                        {hasFilters ? t("emptyFiltered") : t("empty")}
                     </p>
+                    {hasFilters && (
+                        <Button variant="outline" size="sm" className="shadow-none rounded-md h-11 sm:h-9" onClick={resetFilters}>
+                            {t("resetFilters")}
+                        </Button>
+                    )}
                 </div>
             ) : (
                 <div className="space-y-6">
@@ -386,157 +494,226 @@ export default function MediaPage() {
                         const userFileCount = userGroup.sessions.reduce((sum, s) => sum + s.senders.reduce((ss, sn) => ss + sn.files.length, 0), 0);
 
                         return (
-                            <div key={userGroup.ownerId} className="flex flex-col gap-3">
+                            <div key={userGroup.ownerId} className="space-y-3">
                                 {/* User Level Header */}
-                                <div className="flex items-center justify-between pb-2 border-b border-border">
-                                    <button className="flex items-center gap-2 hover:opacity-80 transition-opacity" onClick={() => toggleCollapse(userId)}>
+                                <div className="flex items-center justify-between gap-3 pb-2 border-b border-border">
+                                    <button
+                                        type="button"
+                                        className="flex items-center gap-2 min-w-0 text-left hover:opacity-80 transition-opacity"
+                                        onClick={() => toggleCollapse(userId)}
+                                        aria-expanded={!isUserCollapsed}
+                                    >
                                         <ChevronIcon id={userId} />
-                                        <div className="h-7 w-7 rounded-md bg-primary/10 flex items-center justify-center">
-                                            <UserIcon className="h-3.5 w-3.5 text-primary" />
-                                        </div>
-                                        <div>
-                                            <h2 className="text-sm font-bold text-foreground leading-tight text-left">{userGroup.ownerName}</h2>
-                                            <p className="text-[10px] text-muted-foreground text-left">{t("userAccount")}</p>
-                                        </div>
+                                        <UserIcon className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                                        <span className="text-sm font-semibold text-foreground truncate">{userGroup.ownerName}</span>
                                     </button>
-                                    <div className="flex items-center gap-3 text-xs text-muted-foreground bg-muted/30 px-3 py-1 rounded-full">
-                                        <span>{t("sessionCount", { count: userGroup.sessions.length })}</span>
-                                        <span className="w-1 h-1 rounded-full bg-border"></span>
+                                    <div className="flex items-center gap-2 text-xs text-muted-foreground shrink-0 tnum">
+                                        <span className="hidden sm:inline">{t("sessionCount", { count: userGroup.sessions.length })}</span>
+                                        <span className="hidden sm:inline text-border">/</span>
                                         <span>{t("mediaCount", { count: userFileCount })}</span>
-                                        <span className="w-1 h-1 rounded-full bg-border"></span>
-                                        <span className="font-semibold">{formatFileSize(userGroup.totalSize)}</span>
+                                        <span className="text-border">/</span>
+                                        <span className="font-mono text-foreground">{formatFileSize(userGroup.totalSize)}</span>
                                     </div>
                                 </div>
 
                                 {!isUserCollapsed && (
-                                    <div className="space-y-4 pl-2 sm:pl-4 border-l-2 border-border/30 ml-2">
+                                    <div className="space-y-3 sm:pl-4">
                                         {userGroup.sessions.map((sessionGroup) => {
-                                             const sessionKey = `session:${userGroup.ownerId}:${sessionGroup.sessionId}`;
-                                             const isSessionCollapsed = collapsed.has(sessionKey);
-                                             const sessionFileCount = sessionGroup.senders.reduce((sum, s) => sum + s.files.length, 0);
+                                            const sessionKey = `session:${userGroup.ownerId}:${sessionGroup.sessionId}`;
+                                            const isSessionCollapsed = collapsed.has(sessionKey);
+                                            const sessionFileCount = sessionGroup.senders.reduce((sum, s) => sum + s.files.length, 0);
 
-                                             return (
-                                                 <Card key={sessionGroup.sessionId} className="overflow-hidden border-border/50 shadow-sm">
-                                                     {/* Session Level Header */}
-                                                     <div className="bg-muted/20 px-4 py-3 flex items-center justify-between border-b border-border/50">
-                                                         <button className="flex items-center gap-2.5 flex-1 min-w-0 text-left hover:opacity-80 transition-opacity" onClick={() => toggleCollapse(sessionKey)}>
-                                                             <ChevronIcon id={sessionKey} />
-                                                             <div className="h-6 w-6 rounded bg-blue-500/10 flex items-center justify-center flex-shrink-0">
-                                                                 <Smartphone className="h-3 w-3 text-blue-500" />
-                                                             </div>
-                                                             <div className="flex-1 min-w-0">
-                                                                 <p className="text-sm font-semibold text-foreground truncate">{sessionGroup.sessionName}</p>
-                                                                 <p className="text-[10px] text-muted-foreground truncate">{sessionGroup.sessionId}</p>
-                                                             </div>
-                                                         </button>
-                                                         <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                                                             <span>{t("mediaCount", { count: sessionFileCount })}</span>
-                                                             <span className="w-1 h-1 rounded-full bg-border"></span>
-                                                             <span className="font-medium text-foreground">{formatFileSize(sessionGroup.totalSize)}</span>
-                                                         </div>
-                                                     </div>
+                                            return (
+                                                <div key={sessionGroup.sessionId} className="border border-border rounded-lg bg-card overflow-hidden">
+                                                    {/* Session Level Header */}
+                                                    <div className="px-3 py-2.5 flex items-center justify-between gap-3 border-b border-border">
+                                                        <button
+                                                            type="button"
+                                                            className="flex items-center gap-2 min-w-0 flex-1 text-left hover:opacity-80 transition-opacity"
+                                                            onClick={() => toggleCollapse(sessionKey)}
+                                                            aria-expanded={!isSessionCollapsed}
+                                                        >
+                                                            <ChevronIcon id={sessionKey} />
+                                                            <Smartphone className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                                                            <span className="min-w-0">
+                                                                <span className="block text-sm font-medium text-foreground truncate">{sessionGroup.sessionName}</span>
+                                                                <span className="block text-xs font-mono text-muted-foreground truncate">{sessionGroup.sessionId}</span>
+                                                            </span>
+                                                        </button>
+                                                        <div className="flex items-center gap-2 text-xs text-muted-foreground shrink-0 tnum">
+                                                            <span className="hidden sm:inline">{t("mediaCount", { count: sessionFileCount })}</span>
+                                                            <span className="font-mono text-foreground">{formatFileSize(sessionGroup.totalSize)}</span>
+                                                        </div>
+                                                    </div>
 
-                                                     {/* Senders List */}
-                                                     {!isSessionCollapsed && (
-                                                         <div className="divide-y divide-border/20">
-                                                             {sessionGroup.senders.map((sender) => {
-                                                                 const senderKey = `sender:${userGroup.ownerId}:${sessionGroup.sessionId}:${sender.senderKey}`;
-                                                                 const isSenderCollapsed = collapsed.has(senderKey);
-                                                                 const allSelected = sender.files.length > 0 && sender.files.every(f => selected.has(f.name));
+                                                    {/* Senders List */}
+                                                    {!isSessionCollapsed && (
+                                                        <div className="divide-y divide-border">
+                                                            {sessionGroup.senders.map((sender) => {
+                                                                const senderKey = `sender:${userGroup.ownerId}:${sessionGroup.sessionId}:${sender.senderKey}`;
+                                                                const isSenderCollapsed = collapsed.has(senderKey);
+                                                                const allSelected = sender.files.length > 0 && sender.files.every(f => selected.has(f.name));
 
-                                                                 return (
-                                                                     <div key={sender.senderKey} className="bg-background">
-                                                                         {/* Sender Level Header */}
-                                                                         <div className="flex items-center gap-2 px-4 py-2 hover:bg-muted/10 transition-colors">
-                                                                             <button className="flex items-center gap-2 flex-1 min-w-0 text-left" onClick={() => toggleCollapse(senderKey)}>
-                                                                                 <ChevronIcon id={senderKey} />
-                                                                                 <Contact className="h-3.5 w-3.5 text-muted-foreground/70 flex-shrink-0" />
-                                                                                 <span className="text-xs font-medium text-foreground truncate">{sender.senderDisplay}</span>
-                                                                                 <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded ml-1">
-                                                                                     {sender.files.length} • {formatFileSize(sender.totalSize)}
-                                                                                 </span>
-                                                                             </button>
-                                                                             <button onClick={() => selectAllInGroup(sender.files)} className="p-1 hover:bg-muted rounded transition-colors" title={allSelected ? t("deselectAll") : t("selectAll")}>
-                                                                                 {allSelected ? <CheckSquare className="h-4 w-4 text-primary" /> : <Square className="h-4 w-4 text-muted-foreground/40" />}
-                                                                             </button>
-                                                                         </div>
+                                                                return (
+                                                                    <div key={sender.senderKey}>
+                                                                        {/* Sender Level Header */}
+                                                                        <div className="flex items-center gap-2 px-3 py-2">
+                                                                            <button
+                                                                                type="button"
+                                                                                className="flex items-center gap-2 flex-1 min-w-0 text-left py-1"
+                                                                                onClick={() => toggleCollapse(senderKey)}
+                                                                                aria-expanded={!isSenderCollapsed}
+                                                                            >
+                                                                                <ChevronIcon id={senderKey} />
+                                                                                <Contact className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                                                                                <span className="text-sm text-foreground truncate">{sender.senderDisplay}</span>
+                                                                                <span className="text-xs font-mono tnum text-muted-foreground shrink-0">
+                                                                                    {sender.files.length} / {formatFileSize(sender.totalSize)}
+                                                                                </span>
+                                                                            </button>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => selectAllInGroup(sender.files)}
+                                                                                className="h-11 w-11 sm:h-8 sm:w-8 flex items-center justify-center shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+                                                                                aria-label={allSelected ? t("deselectAll") : t("selectAll")}
+                                                                            >
+                                                                                {allSelected
+                                                                                    ? <CheckSquare className="h-4 w-4 text-primary" aria-hidden="true" />
+                                                                                    : <Square className="h-4 w-4" aria-hidden="true" />}
+                                                                            </button>
+                                                                        </div>
 
-                                                                         {/* Files Grid */}
-                                                                         {!isSenderCollapsed && (
-                                                                             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2 px-4 pb-4 pt-1">
-                                                                                 {sender.files.map((file) => {
-                                                                                     const isSelected = selected.has(file.name);
-                                                                                     return (
-                                                                                         <Card key={file.name} className={`group relative overflow-hidden cursor-pointer transition-all duration-200 hover:shadow-md ${isSelected ? "ring-2 ring-primary border-primary" : "border-border/40 hover:border-border"}`} onClick={() => toggleSelect(file.name)}>
-                                                                                             <CardContent className="p-0">
-                                                                                                 <div className={`h-24 flex items-center justify-center ${getTypeBg(file.type)} relative`}>
-                                                                                                     {file.type === "image" ? (
-                                                                                                         <img src={file.url} alt={file.name} className="h-full w-full object-cover" loading="lazy" />
-                                                                                                     ) : (
-                                                                                                         <div className="flex flex-col items-center gap-1">
-                                                                                                             {getTypeIcon(file.type)}
-                                                                                                             <span className="text-[9px] text-muted-foreground uppercase font-medium">{file.ext}</span>
-                                                                                                         </div>
-                                                                                                     )}
-                                                                                                     <div className={`absolute top-1 left-1 transition-opacity ${isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}>
-                                                                                                         {isSelected ? <CheckSquare className="h-4 w-4 text-primary drop-shadow" /> : <Square className="h-4 w-4 text-white/80 drop-shadow" />}
-                                                                                                     </div>
-                                                                                                     <div className="absolute top-1 right-1 flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                                                                         {file.type === "image" && (
-                                                                                                             <button onClick={(e) => { e.stopPropagation(); setPreviewFile(file); }} className="h-6 w-6 rounded bg-black/50 hover:bg-black/70 flex items-center justify-center text-white">
-                                                                                                                 <Eye className="h-3 w-3" />
-                                                                                                             </button>
-                                                                                                         )}
-                                                                                                         <a href={file.url} download={file.name} onClick={(e) => e.stopPropagation()} className="h-6 w-6 rounded bg-black/50 hover:bg-black/70 flex items-center justify-center text-white">
-                                                                                                             <Download className="h-3 w-3" />
-                                                                                                         </a>
-                                                                                                     </div>
-                                                                                                 </div>
-                                                                                                 <div className="p-1.5 px-2">
-                                                                                                     <p className="text-[10px] font-medium text-foreground truncate" title={file.name}>{file.name}</p>
-                                                                                                     <div className="flex items-center justify-between mt-1">
-                                                                                                         <span className="text-[9px] text-muted-foreground font-medium">{formatFileSize(file.size)}</span>
-                                                                                                         <span className="text-[8px] text-muted-foreground">{new Date(file.createdAt).toLocaleDateString([], { month: "short", day: "numeric" })}</span>
-                                                                                                     </div>
-                                                                                                 </div>
-                                                                                             </CardContent>
-                                                                                         </Card>
-                                                                                     );
-                                                                                 })}
-                                                                             </div>
-                                                                         )}
-                                                                     </div>
-                                                                 );
-                                                             })}
-                                                         </div>
-                                                     )}
-                                                 </Card>
-                                             );
-                                         })}
-                                     </div>
-                                 )}
+                                                                        {/* Files Grid */}
+                                                                        {!isSenderCollapsed && (
+                                                                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 px-3 pb-3">
+                                                                                {sender.files.map((file) => {
+                                                                                    const isSelected = selected.has(file.name);
+                                                                                    return (
+                                                                                        <div
+                                                                                            key={file.name}
+                                                                                            className={cn(
+                                                                                                "border rounded-lg overflow-hidden bg-background transition-colors duration-150",
+                                                                                                isSelected ? "border-primary" : "border-border"
+                                                                                            )}
+                                                                                        >
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => toggleSelect(file.name)}
+                                                                                                aria-pressed={isSelected}
+                                                                                                aria-label={file.name}
+                                                                                                className="relative block w-full h-24 bg-muted flex items-center justify-center"
+                                                                                            >
+                                                                                                {file.type === "image" ? (
+                                                                                                    <img src={file.url} alt={file.name} className="h-full w-full object-cover" loading="lazy" />
+                                                                                                ) : (
+                                                                                                    <span className="flex flex-col items-center gap-1">
+                                                                                                        <TypeIcon type={file.type} className="h-5 w-5 text-muted-foreground" />
+                                                                                                        <span className="text-xs font-mono text-muted-foreground">{file.ext}</span>
+                                                                                                    </span>
+                                                                                                )}
+                                                                                                <span className="absolute top-1.5 left-1.5">
+                                                                                                    {isSelected
+                                                                                                        ? <CheckSquare className="h-4 w-4 text-primary bg-background rounded-sm" aria-hidden="true" />
+                                                                                                        : <Square className="h-4 w-4 text-foreground/70 bg-background/80 rounded-sm" aria-hidden="true" />}
+                                                                                                </span>
+                                                                                            </button>
+                                                                                            <div className="p-2 space-y-1">
+                                                                                                <p className="text-xs text-foreground truncate" title={file.name}>{file.name}</p>
+                                                                                                <div className="flex items-center justify-between gap-1 text-xs text-muted-foreground">
+                                                                                                    <span className="font-mono tnum">{formatFileSize(file.size)}</span>
+                                                                                                    <span className="font-mono tnum">{new Date(file.createdAt).toLocaleDateString(locale, { month: "short", day: "numeric" })}</span>
+                                                                                                </div>
+                                                                                                <div className="flex items-center gap-1 pt-0.5">
+                                                                                                    {file.type === "image" && (
+                                                                                                        <button
+                                                                                                            type="button"
+                                                                                                            onClick={() => setPreviewFile(file)}
+                                                                                                            aria-label={`${tCommon("view")}: ${file.name}`}
+                                                                                                            className="h-11 w-11 sm:h-8 sm:w-8 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                                                                                                        >
+                                                                                                            <Eye className="h-4 w-4" aria-hidden="true" />
+                                                                                                        </button>
+                                                                                                    )}
+                                                                                                    <a
+                                                                                                        href={file.url}
+                                                                                                        download={file.name}
+                                                                                                        aria-label={`${tCommon("download")}: ${file.name}`}
+                                                                                                        className="h-11 w-11 sm:h-8 sm:w-8 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                                                                                                    >
+                                                                                                        <Download className="h-4 w-4" aria-hidden="true" />
+                                                                                                    </a>
+                                                                                                </div>
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    );
+                                                                                })}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
                             </div>
                         );
                     })}
                 </div>
             )}
 
-            {/* Preview Modal */}
-            {previewFile && (
-                <div className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4" onClick={() => setPreviewFile(null)}>
-                    <div className="relative max-w-5xl max-h-[95vh] flex flex-col items-center" onClick={(e) => e.stopPropagation()}>
-                        <button onClick={() => setPreviewFile(null)} className="absolute -top-10 right-0 text-white/50 hover:text-white transition-colors bg-white/10 hover:bg-white/20 rounded-full p-1 border border-white/10 m-2">
-                            <X className="h-5 w-5" />
-                        </button>
-                        <img src={previewFile.url} alt={previewFile.name} className="max-h-[85vh] rounded-lg object-contain shadow-2xl" />
-                        <div className="bg-black/50 backdrop-blur-sm px-4 py-2 rounded-full mt-4 flex items-center gap-4 text-xs">
-                            <span className="text-white font-medium">{previewFile.name}</span>
-                            <span className="text-white/60">•</span>
-                            <span className="text-white/80">{formatFileSize(previewFile.size)}</span>
+            {/* Pagination */}
+            {!loadError && totalCount > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+                    <p className="text-xs text-muted-foreground font-mono tnum">
+                        {t("showing", { from, to, total: totalCount })}
+                    </p>
+                    {totalPages > 1 && (
+                        <div className="flex items-center gap-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="shadow-none rounded-md h-11 sm:h-9"
+                                disabled={page <= 1 || loading}
+                                onClick={() => setPage(p => Math.max(1, p - 1))}
+                            >
+                                {tCommon("previous")}
+                            </Button>
+                            <span className="text-xs font-mono tnum text-muted-foreground">{page}/{totalPages}</span>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="shadow-none rounded-md h-11 sm:h-9"
+                                disabled={page >= totalPages || loading}
+                                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                            >
+                                {tCommon("next")}
+                            </Button>
                         </div>
-                    </div>
+                    )}
                 </div>
             )}
+
+            {/* Preview */}
+            <Dialog open={!!previewFile} onOpenChange={(o) => !o && setPreviewFile(null)}>
+                <DialogContent className="max-w-4xl w-[calc(100%-1.5rem)] p-0 gap-0 overflow-hidden rounded-xl border-border bg-card shadow-lg">
+                    <DialogDescription className="sr-only">{previewFile?.name}</DialogDescription>
+                    <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border pr-12">
+                        <DialogTitle className="text-sm font-medium truncate">{previewFile?.name}</DialogTitle>
+                        <span className="text-xs font-mono tnum text-muted-foreground shrink-0">
+                            {previewFile ? formatFileSize(previewFile.size) : ""}
+                        </span>
+                    </div>
+                    {previewFile && (
+                        <div className="bg-muted flex items-center justify-center p-3">
+                            <img src={previewFile.url} alt={previewFile.name} className="max-h-[70vh] w-auto rounded-md object-contain" />
+                        </div>
+                    )}
+                </DialogContent>
+            </Dialog>
 
             {/* Delete Confirmation Dialog */}
             <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
@@ -548,8 +725,10 @@ export default function MediaPage() {
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleDelete} className="bg-red-600 hover:bg-red-700">{tCommon("delete")}</AlertDialogAction>
+                        <AlertDialogCancel className="shadow-none rounded-md h-11 sm:h-9">{tCommon("cancel")}</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleDelete} className="shadow-none rounded-md h-11 sm:h-9 bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                            {tCommon("delete")}
+                        </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>

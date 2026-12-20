@@ -1,6 +1,6 @@
 import { NextResponse, NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { getAuthenticatedUser, canAccessSession, isAdmin } from "@/lib/api-auth";
 
 export async function GET(
     request: NextRequest,
@@ -44,7 +44,12 @@ export async function GET(
             orderBy: { createdAt: 'desc' }
         });
 
-        return NextResponse.json({ status: true, message: "Webhooks retrieved successfully", data: webhooks });
+        // Only the webhook creator (or an admin) may see its HMAC signing secret
+        const safeWebhooks = webhooks.map((wh) =>
+            isAdmin(user.role) || wh.userId === user.id ? wh : (({ secret, ...rest }: any) => rest)(wh)
+        );
+
+        return NextResponse.json({ status: true, message: "Webhooks retrieved successfully", data: safeWebhooks });
     } catch (error) {
         console.error("Fetch webhooks error:", error);
         return NextResponse.json({ status: false, message: "Failed to fetch webhooks", error: "Failed to fetch webhooks" }, { status: 500 });

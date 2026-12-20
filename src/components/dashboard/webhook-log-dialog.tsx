@@ -9,19 +9,16 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { 
-    History, 
-    Loader2, 
-    ChevronDown, 
-    Copy, 
-    RefreshCw, 
-    ArrowLeft, 
-    ArrowRight, 
-    FileJson, 
-    ShieldCheck, 
-    Info, 
-    AlertCircle 
+import { Input } from "@/components/ui/input";
+import {
+    History,
+    Loader2,
+    ChevronDown,
+    Copy,
+    RefreshCw,
+    ArrowLeft,
+    FileJson,
+    Search,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -49,6 +46,10 @@ interface Props {
     open: boolean;
     onClose: () => void;
 }
+
+type StatusFilter = "all" | "SUCCESS" | "FAILED";
+
+const PAGE_SIZE = 50;
 
 function formatTime(ts: string, tz: string) {
     if (!ts) return "";
@@ -86,18 +87,38 @@ export default function WebhookLogDialog({ webhookId, webhookName, targetSession
     const [logs, setLogs] = useState<WebhookLog[]>([]);
     const [loading, setLoading] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
-    const [meta, setMeta] = useState({ total: 0, offset: 0 });
+    const [meta, setMeta] = useState({ total: 0, offset: PAGE_SIZE });
     const [selectedLogId, setSelectedLogId] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState<"payload" | "response" | "headers">("payload");
     const [showMobileDetails, setShowMobileDetails] = useState(false);
     const [timezone, setTimezone] = useState<string>("Asia/Jakarta");
 
-    // Reset log selection and fetch timezone when dialog changes state
+    const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+    const [searchInput, setSearchInput] = useState("");
+    const [query, setQuery] = useState("");
+
+    // Debounce the search box 250ms before hitting the API.
+    useEffect(() => {
+        const id = setTimeout(() => setQuery(searchInput.trim()), 250);
+        return () => clearTimeout(id);
+    }, [searchInput]);
+
+    const buildQuery = useCallback((limit: number, offset: number) => {
+        const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+        if (statusFilter !== "all") params.set("status", statusFilter);
+        if (query) params.set("q", query);
+        return params.toString();
+    }, [statusFilter, query]);
+
+    // Reset selection, filters and fetch timezone when dialog changes state
     useEffect(() => {
         if (open) {
             setSelectedLogId(null);
             setShowMobileDetails(false);
             setActiveTab("payload");
+            setStatusFilter("all");
+            setSearchInput("");
+            setQuery("");
 
             const fetchTimezone = async () => {
                 try {
@@ -118,14 +139,14 @@ export default function WebhookLogDialog({ webhookId, webhookName, targetSession
 
     const fetchLogs = useCallback(async () => {
         setLoading(true);
+        setLogs([]);
         try {
-            const res = await fetch(`/api/webhooks/${targetSessionId}/${webhookId}/logs?limit=50&offset=0`);
+            const res = await fetch(`/api/webhooks/${targetSessionId}/${webhookId}/logs?${buildQuery(PAGE_SIZE, 0)}`);
             if (res.ok) {
                 const data = await res.json();
                 const fetched = data?.data || [];
                 setLogs(fetched);
-                setMeta({ total: data.total || 0, offset: 50 });
-                // Auto-select the first log if none is selected
+                setMeta({ total: data.total || 0, offset: fetched.length });
                 setSelectedLogId(prev => {
                     if (prev && fetched.some((l: WebhookLog) => l.id === prev)) {
                         return prev;
@@ -138,12 +159,12 @@ export default function WebhookLogDialog({ webhookId, webhookName, targetSession
         } finally {
             setLoading(false);
         }
-    }, [webhookId, targetSessionId]);
+    }, [webhookId, targetSessionId, buildQuery]);
 
     const loadMore = async () => {
         setLoadingMore(true);
         try {
-            const res = await fetch(`/api/webhooks/${targetSessionId}/${webhookId}/logs?limit=50&offset=${meta.offset}`);
+            const res = await fetch(`/api/webhooks/${targetSessionId}/${webhookId}/logs?${buildQuery(PAGE_SIZE, meta.offset)}`);
             if (res.ok) {
                 const data = await res.json();
                 const newEntries = data?.data || [];
@@ -163,25 +184,24 @@ export default function WebhookLogDialog({ webhookId, webhookName, targetSession
         latestLogIdRef.current = logs[0]?.id || null;
     }, [logs]);
 
-    // Realtime polling
+    // Realtime polling: header of the list only, respecting the active filters.
     useEffect(() => {
         if (!open) return;
         fetchLogs();
-        
+
         const interval = setInterval(async () => {
             try {
-                const res = await fetch(`/api/webhooks/${targetSessionId}/${webhookId}/logs?limit=1&offset=0`);
+                const res = await fetch(`/api/webhooks/${targetSessionId}/${webhookId}/logs?${buildQuery(1, 0)}`);
                 if (res.ok) {
                     const data = await res.json();
                     const latest = data?.data?.[0];
                     if (latest && latest.id !== latestLogIdRef.current) {
-                        // Silent update (without full loading state) to avoid UI flickering/resetting
-                        const silentRes = await fetch(`/api/webhooks/${targetSessionId}/${webhookId}/logs?limit=50&offset=0`);
+                        const silentRes = await fetch(`/api/webhooks/${targetSessionId}/${webhookId}/logs?${buildQuery(PAGE_SIZE, 0)}`);
                         if (silentRes.ok) {
                             const silentData = await silentRes.json();
                             const fetched = silentData?.data || [];
                             setLogs(fetched);
-                            setMeta({ total: silentData.total || 0, offset: 50 });
+                            setMeta({ total: silentData.total || 0, offset: fetched.length });
                             setSelectedLogId(prev => {
                                 if (prev && fetched.some((l: WebhookLog) => l.id === prev)) {
                                     return prev;
@@ -194,7 +214,7 @@ export default function WebhookLogDialog({ webhookId, webhookName, targetSession
             } catch { /* silent */ }
         }, 5000);
         return () => clearInterval(interval);
-    }, [open, webhookId, targetSessionId, fetchLogs]);
+    }, [open, webhookId, targetSessionId, fetchLogs, buildQuery]);
 
     const copyToClipboard = (text: string, message: string) => {
         if (!text) return;
@@ -205,381 +225,357 @@ export default function WebhookLogDialog({ webhookId, webhookName, targetSession
     const shown = logs.length;
     const total = meta.total;
     const hasMore = shown < total;
+    const hasFilters = statusFilter !== "all" || query.length > 0;
 
     const selectedLog = logs.find(l => l.id === selectedLogId) || null;
 
+    const resetFilters = () => {
+        setStatusFilter("all");
+        setSearchInput("");
+        setQuery("");
+    };
+
+    const statusFilters: { key: StatusFilter; label: string }[] = [
+        { key: "all", label: t("filterAll") },
+        { key: "SUCCESS", label: t("filterSuccess") },
+        { key: "FAILED", label: t("filterFailed") },
+    ];
+
+    const tabs: { key: "payload" | "response" | "headers"; label: string }[] = [
+        { key: "payload", label: t("tabPayload") },
+        { key: "response", label: t("tabResponse") },
+        { key: "headers", label: t("tabHeaders") },
+    ];
+
     return (
         <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-w-5xl sm:max-w-5xl w-[96vw] h-[82vh] max-h-[85vh] flex flex-col p-0 overflow-hidden gap-0 bg-background shadow-2xl border border-slate-200/80">
-                <style dangerouslySetInnerHTML={{ __html: `
-                    .custom-scrollbar-light {
-                        scrollbar-width: thin;
-                        scrollbar-color: rgba(148, 163, 184, 0.4) transparent;
-                    }
-                    .custom-scrollbar-light::-webkit-scrollbar {
-                        width: 6px;
-                        height: 6px;
-                    }
-                    .custom-scrollbar-light::-webkit-scrollbar-track {
-                        background: transparent;
-                    }
-                    .custom-scrollbar-light::-webkit-scrollbar-thumb {
-                        background: rgba(148, 163, 184, 0.4);
-                        border-radius: 99px;
-                    }
-                    .custom-scrollbar-light::-webkit-scrollbar-thumb:hover {
-                        background: rgba(148, 163, 184, 0.6);
-                    }
-
-                    .custom-scrollbar-dark {
-                        scrollbar-width: thin;
-                        scrollbar-color: rgba(148, 163, 184, 0.3) #0f141c;
-                    }
-                    .custom-scrollbar-dark::-webkit-scrollbar {
-                        width: 6px;
-                        height: 6px;
-                    }
-                    .custom-scrollbar-dark::-webkit-scrollbar-track {
-                        background: #0f141c;
-                    }
-                    .custom-scrollbar-dark::-webkit-scrollbar-thumb {
-                        background: rgba(148, 163, 184, 0.3);
-                        border-radius: 99px;
-                    }
-                    .custom-scrollbar-dark::-webkit-scrollbar-thumb:hover {
-                        background: rgba(148, 163, 184, 0.5);
-                    }
-                ` }} />
-                <DialogHeader className="p-4 sm:p-5 border-b shrink-0 flex flex-row items-center justify-between bg-slate-50/20">
-                    <div className="space-y-1">
-                        <DialogTitle className="flex items-center gap-2.5 text-lg font-bold text-slate-800">
-                            <div className="bg-primary/10 p-1.5 rounded-lg text-primary">
-                                <History className="h-4 w-4" />
-                            </div>
-                            {t("dialogTitle")}
-                        </DialogTitle>
-                        <DialogDescription className="text-xs text-muted-foreground">
-                            {t("dialogDesc", { name: webhookName })}
-                        </DialogDescription>
-                    </div>
+            <DialogContent className="max-w-5xl sm:max-w-5xl w-[96vw] h-[85vh] max-h-[85vh] flex flex-col p-0 overflow-hidden gap-0 rounded-xl border border-border bg-card shadow-lg">
+                <DialogHeader className="p-3 sm:p-4 border-b border-border shrink-0 pr-12 text-left">
+                    <DialogTitle className="flex items-center gap-2 text-base font-semibold text-foreground">
+                        <History className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                        <span className="truncate">{t("dialogTitle")}</span>
+                    </DialogTitle>
+                    <DialogDescription className="text-xs text-muted-foreground truncate">
+                        {t("dialogDesc", { name: webhookName })}
+                    </DialogDescription>
                 </DialogHeader>
 
-                {loading && logs.length === 0 ? (
-                    <div className="flex-1 flex flex-col items-center justify-center text-sm text-muted-foreground gap-3">
-                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                        <p className="font-medium text-xs">{t("loading")}</p>
-                    </div>
-                ) : logs.length === 0 ? (
-                    <div className="flex-1 flex flex-col items-center justify-center text-sm text-muted-foreground space-y-3 p-6 text-center">
-                        <div className="h-12 w-12 rounded-full bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-400 shadow-sm">
-                            <History className="h-5 w-5 opacity-60" />
-                        </div>
-                        <div className="space-y-1">
-                            <p className="font-semibold text-slate-800 text-sm">{t("empty")}</p>
-                            <p className="text-xs text-muted-foreground max-w-[280px]">
-                                {t("emptyDesc")}
-                            </p>
-                        </div>
-                    </div>
-                ) : (
-                    <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
-                        {/* Left Column: Logs List */}
-                        <div className={cn(
-                            "w-full md:w-[280px] lg:w-[320px] xl:w-[340px] border-r border-slate-100 flex flex-col min-h-0 bg-slate-50/20 shrink-0",
-                            showMobileDetails ? "hidden md:flex" : "flex"
-                        )}>
-                            {/* Logs List Subheader */}
-                            <div className="p-3 px-4 border-b flex items-center justify-between text-xs text-muted-foreground shrink-0 bg-slate-100/30">
-                                <span className="flex items-center gap-2">
-                                    <span className="bg-slate-200/80 text-slate-700 px-2 py-0.5 rounded-full font-semibold text-[10px]">
-                                        {t("count", { count: total })}
-                                    </span>
-                                    <span className="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full flex items-center gap-1 font-semibold text-[10px] border border-emerald-100/40">
-                                        <span className="h-1 w-1 rounded-full bg-emerald-500 animate-pulse inline-block" />
+                <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
+                    <div className={cn(
+                        "w-full md:w-[300px] lg:w-[340px] border-r border-border flex flex-col min-h-0 shrink-0",
+                        showMobileDetails ? "hidden md:flex" : "flex"
+                    )}>
+                        {/* Left Column: filters + log list */}
+                            {/* Filters */}
+                            <div className="p-2.5 space-y-2 border-b border-border shrink-0">
+                                <div className="relative">
+                                    <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                    <Input
+                                        value={searchInput}
+                                        onChange={(e) => setSearchInput(e.target.value)}
+                                        placeholder={t("searchPlaceholder")}
+                                        aria-label={t("searchPlaceholder")}
+                                        className="h-11 sm:h-8 pl-8 text-sm"
+                                    />
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                    {statusFilters.map((f) => {
+                                        const active = statusFilter === f.key;
+                                        return (
+                                            <button
+                                                key={f.key}
+                                                type="button"
+                                                onClick={() => setStatusFilter(f.key)}
+                                                aria-pressed={active}
+                                                className={cn(
+                                                    "h-11 sm:h-7 px-2.5 text-xs rounded-sm border transition-colors duration-150",
+                                                    active
+                                                        ? "bg-secondary text-foreground border-border font-medium"
+                                                        : "bg-card text-muted-foreground border-border hover:text-foreground"
+                                                )}
+                                            >
+                                                {f.label}
+                                            </button>
+                                        );
+                                    })}
+                                    <div className="ml-auto flex items-center gap-1.5">
+                                        {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-hidden="true" />}
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-11 w-11 sm:h-8 sm:w-8 text-muted-foreground"
+                                            onClick={fetchLogs}
+                                            aria-label={t("refreshTitle")}
+                                            title={t("refreshTitle")}
+                                        >
+                                            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                                        </Button>
+                                    </div>
+                                </div>
+                                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                    <span className="font-mono tnum">{t("count", { count: total })}</span>
+                                    <span className="flex items-center gap-1.5">
+                                        <span className="led led-live" aria-hidden="true" />
                                         {t("live")}
                                     </span>
-                                </span>
-                                <div className="flex items-center gap-1.5">
-                                    {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />}
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        className="h-6 w-6 text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                                        onClick={fetchLogs}
-                                        title={t("refreshTitle")}
-                                    >
-                                        <RefreshCw className="h-3 w-3" />
-                                    </Button>
                                 </div>
                             </div>
 
                             {/* Scroll Container */}
-                            <div className="flex-1 overflow-y-auto min-h-0 py-2 bg-slate-50/10 custom-scrollbar-light">
+                            <div className="flex-1 overflow-y-auto min-h-0 styled-scrollbar">
+                                {loading && logs.length === 0 ? (
+                                    <div className="h-full flex flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground">
+                                        <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                                        <p className="text-xs">{t("loading")}</p>
+                                    </div>
+                                ) : logs.length === 0 ? (
+                                    <div className="h-full flex flex-col items-center justify-center gap-3 p-6 text-center">
+                                        <History className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                                        <div className="space-y-1 max-w-[260px]">
+                                            <p className="text-sm font-medium text-foreground">
+                                                {hasFilters ? t("noMatches") : t("empty")}
+                                            </p>
+                                            {!hasFilters && (
+                                                <p className="text-xs text-muted-foreground">{t("emptyDesc")}</p>
+                                            )}
+                                        </div>
+                                        {hasFilters && (
+                                            <Button variant="outline" size="sm" className="shadow-none rounded-md h-11 sm:h-9" onClick={resetFilters}>
+                                                {t("resetFilters")}
+                                            </Button>
+                                        )}
+                                    </div>
+                                ) : (
+                                <>
                                 {logs.map((log) => {
                                     const isSelected = log.id === selectedLogId;
                                     const isSuccess = log.status === "SUCCESS";
-                                    const isStatusError = log.responseStatusCode && log.responseStatusCode >= 400;
+                                    const isStatusError = log.responseStatusCode != null && log.responseStatusCode >= 400;
 
                                     return (
                                         <button
                                             key={log.id}
+                                            type="button"
                                             onClick={() => {
                                                 setSelectedLogId(log.id);
                                                 setShowMobileDetails(true);
                                             }}
+                                            aria-current={isSelected}
                                             className={cn(
-                                                "w-[calc(100%-16px)] mx-2 my-0.5 text-left p-3 rounded-lg transition-all flex flex-col gap-1.5 border border-transparent select-none",
-                                                isSelected 
-                                                    ? "bg-white shadow-sm border-slate-200/80 text-slate-950 font-medium" 
-                                                    : "hover:bg-slate-100/50 text-slate-700"
+                                                "w-full text-left px-3 py-2.5 border-b border-border flex flex-col gap-1.5 transition-colors duration-150",
+                                                isSelected ? "bg-secondary" : "hover:bg-muted/60"
                                             )}
                                         >
                                             <div className="flex items-center justify-between gap-2 w-full">
-                                                <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100/80 border text-slate-700 truncate max-w-[120px] lg:max-w-[160px]">
-                                                    {log.event}
-                                                </span>
-                                                <span className="text-[10px] text-slate-400 font-mono">
+                                                <span className="font-mono text-xs text-foreground truncate">{log.event}</span>
+                                                <span className="text-xs text-muted-foreground font-mono tnum shrink-0">
                                                     {formatTimeOnly(log.createdAt, timezone)}
                                                 </span>
                                             </div>
 
-                                            <div className="flex items-center gap-2.5 mt-0.5">
-                                                <div className="flex items-center gap-1.5">
-                                                    <span className={cn(
-                                                        "h-2 w-2 rounded-full",
-                                                        isSuccess ? "bg-emerald-500" : "bg-rose-500"
-                                                    )} />
-                                                    <span className={cn(
-                                                        "text-[10px] font-semibold uppercase tracking-wider",
-                                                        isSuccess ? "text-emerald-600" : "text-rose-600"
-                                                    )}>
-                                                        {isSuccess ? "SUCCESS" : "FAILED"}
+                                            <div className="flex items-center gap-2 w-full text-xs">
+                                                <span className="flex items-center gap-1.5 shrink-0">
+                                                    <span className={cn("led", isSuccess ? "led-live" : "led-error")} aria-hidden="true" />
+                                                    <span className={isSuccess ? "text-foreground" : "text-destructive"}>
+                                                        {isSuccess ? t("filterSuccess") : t("filterFailed")}
                                                     </span>
-                                                </div>
+                                                </span>
 
                                                 {log.responseStatusCode != null && (
                                                     <span className={cn(
-                                                        "text-[10px] font-mono font-bold bg-slate-50 px-1 rounded border",
-                                                        isStatusError ? "text-rose-600 border-rose-100" : "text-emerald-600 border-emerald-100"
+                                                        "font-mono tnum",
+                                                        isStatusError ? "text-destructive" : "text-muted-foreground"
                                                     )}>
                                                         {log.responseStatusCode}
                                                     </span>
                                                 )}
 
                                                 {log.responseTimeMs != null && (
-                                                    <span className="text-[10px] text-slate-400 font-mono ml-auto">
+                                                    <span className="text-muted-foreground font-mono tnum ml-auto shrink-0">
                                                         {log.responseTimeMs}ms
                                                     </span>
                                                 )}
                                             </div>
 
-                                            <div className="text-[10px] font-mono text-slate-400 truncate w-full mt-0.5 opacity-80">
+                                            <div className="text-xs font-mono text-muted-foreground truncate w-full">
                                                 {log.requestUrl}
                                             </div>
                                         </button>
                                     );
                                 })}
 
-                                {/* Load more */}
                                 {hasMore ? (
-                                    <div className="p-3 px-4">
+                                    <div className="p-3">
                                         <Button
                                             variant="outline"
                                             size="sm"
-                                            className="w-full text-xs hover:bg-slate-100"
+                                            className="w-full text-xs shadow-none rounded-md h-11 sm:h-9"
                                             onClick={loadMore}
                                             disabled={loadingMore}
                                         >
                                             {loadingMore ? (
-                                                <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                                                <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" aria-hidden="true" />
                                             ) : (
-                                                <ChevronDown className="h-3 w-3 mr-1" />
+                                                <ChevronDown className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
                                             )}
                                             {t("loadMore", { count: total - shown })}
                                         </Button>
                                     </div>
                                 ) : shown > 0 ? (
-                                    <div className="p-4 text-[10px] text-center text-slate-400 bg-transparent font-mono select-none">
+                                    <div className="p-3 text-xs text-center text-muted-foreground font-mono tnum">
                                         {t("allLoaded", { count: total })}
                                     </div>
                                 ) : null}
+                                </>
+                                )}
                             </div>
                         </div>
 
                         {/* Right Column: Log Details */}
                         <div className={cn(
-                            "flex-1 flex flex-col min-h-0 bg-background",
+                            "flex-1 flex flex-col min-h-0 bg-card",
                             !showMobileDetails ? "hidden md:flex" : "flex"
                         )}>
                             {selectedLog ? (
                                 <div className="flex-1 flex flex-col min-h-0">
                                     {/* Details Subheader */}
-                                    <div className="p-4 px-5 border-b flex flex-col gap-3 bg-slate-50/10 shrink-0">
-                                        {/* Row 1: Back Button & Badges */}
-                                        <div className="flex items-center justify-between gap-2.5 flex-wrap">
-                                            {/* Mobile Back Button */}
+                                    <div className="p-3 sm:p-4 border-b border-border flex flex-col gap-2.5 shrink-0">
+                                        <div className="flex items-center justify-between gap-2 flex-wrap">
                                             <Button
                                                 variant="ghost"
                                                 size="sm"
-                                                className="md:hidden -ml-2 h-7 px-2 text-xs flex items-center gap-1 text-slate-600 hover:text-slate-900"
+                                                className="md:hidden -ml-2 h-11 px-2 text-xs"
                                                 onClick={() => setShowMobileDetails(false)}
                                             >
-                                                <ArrowLeft className="h-4 w-4" />
+                                                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                                                 {tCommon("back")}
                                             </Button>
 
-                                            <div className="flex flex-wrap items-center gap-2 text-xs">
-                                                <span className="font-semibold font-mono bg-slate-100 border px-2 py-0.5 rounded text-slate-700 shadow-sm">
-                                                    {selectedLog.event}
-                                                </span>
+                                            <span className="font-mono text-xs text-foreground truncate max-w-full">
+                                                {selectedLog.event}
+                                            </span>
 
-                                                <Badge
-                                                    variant={selectedLog.status === "SUCCESS" ? "default" : "destructive"}
-                                                    className={cn(
-                                                        "px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
-                                                        selectedLog.status === "SUCCESS" ? "bg-emerald-600 hover:bg-emerald-600 text-white" : ""
-                                                    )}
-                                                >
-                                                    {selectedLog.status}
-                                                </Badge>
+                                            <div className="flex flex-wrap items-center gap-2 text-xs ml-auto">
+                                                <span className="flex items-center gap-1.5">
+                                                    <span
+                                                        className={cn("led", selectedLog.status === "SUCCESS" ? "led-live" : "led-error")}
+                                                        aria-hidden="true"
+                                                    />
+                                                    <span className={selectedLog.status === "SUCCESS" ? "text-foreground" : "text-destructive"}>
+                                                        {selectedLog.status}
+                                                    </span>
+                                                </span>
 
                                                 {selectedLog.responseStatusCode != null && (
                                                     <span className={cn(
-                                                        "font-bold font-mono text-xs bg-slate-50 px-1.5 py-0.5 rounded border shadow-inner",
-                                                        selectedLog.responseStatusCode >= 400 ? "text-rose-600 border-rose-100/50" : "text-emerald-600 border-emerald-100/50"
+                                                        "font-mono tnum",
+                                                        selectedLog.responseStatusCode >= 400 ? "text-destructive" : "text-muted-foreground"
                                                     )}>
                                                         {selectedLog.responseStatusCode}
                                                     </span>
                                                 )}
 
                                                 {selectedLog.responseTimeMs != null && (
-                                                    <span className="text-slate-500 text-xs font-mono">
-                                                        ({selectedLog.responseTimeMs}ms latency)
+                                                    <span className="text-muted-foreground font-mono tnum">
+                                                        {selectedLog.responseTimeMs}ms
                                                     </span>
                                                 )}
                                             </div>
                                         </div>
 
-                                        {/* Row 2: URL bar (Full width, wraps long URLs cleanly but capped to max height with internal scrollbar) */}
-                                        <div className="flex items-start gap-2.5 bg-slate-50 border border-slate-200/80 py-1.5 px-3 rounded-lg w-full shadow-inner">
-                                            <span className="text-[9px] font-bold text-slate-500 select-none bg-slate-200/60 px-1.5 py-0.5 rounded mt-0.5 shrink-0">
-                                                POST
-                                            </span>
-                                            <div className="text-[11px] font-mono text-slate-600 break-all select-all flex-1 leading-relaxed max-h-[50px] overflow-y-auto custom-scrollbar-light pr-1">
+                                        {/* URL bar */}
+                                        <div className="flex items-start gap-2 bg-muted border border-border px-2.5 py-2 rounded-md w-full">
+                                            <span className="text-xs font-mono text-muted-foreground shrink-0">POST</span>
+                                            <div className="text-xs font-mono text-foreground break-all select-all flex-1 max-h-[60px] overflow-y-auto styled-scrollbar">
                                                 {selectedLog.requestUrl}
                                             </div>
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
-                                                className="h-5 w-5 text-slate-400 hover:text-slate-800 shrink-0 mt-0.5"
+                                                className="h-11 w-11 sm:h-7 sm:w-7 text-muted-foreground shrink-0 -my-1"
                                                 onClick={() => copyToClipboard(selectedLog.requestUrl, t("urlCopied"))}
+                                                aria-label={tCommon("copy")}
                                             >
-                                                <Copy className="h-3 w-3" />
+                                                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                                             </Button>
                                         </div>
 
-                                        {/* Row 3: Attempted timestamp and Log ID (Self-wrapping secondary text) */}
-                                        <div className="text-[10px] text-slate-400 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono">
-                                            <div className="flex items-center gap-1.5">
-                                                <Info className="h-3.5 w-3.5 text-slate-400/80" />
-                                                <span>{t("attempted")}</span>
-                                                <span className="font-semibold text-slate-600">{formatTime(selectedLog.createdAt, timezone)}</span>
-                                            </div>
-                                            <span className="text-slate-300 hidden sm:inline select-none">•</span>
-                                            <div className="flex items-center gap-1">
-                                                <span>{t("id")}</span>
-                                                <span className="font-semibold text-slate-600 select-all">{selectedLog.id}</span>
-                                            </div>
+                                        {/* Timestamp + ID */}
+                                        <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tnum">
+                                            <span>
+                                                {t("attempted")} <span className="text-foreground">{formatTime(selectedLog.createdAt, timezone)}</span>
+                                            </span>
+                                            <span className="truncate">
+                                                {t("id")} <span className="text-foreground select-all">{selectedLog.id}</span>
+                                            </span>
                                         </div>
                                     </div>
 
-                                    {/* Error Message banner */}
+                                    {/* Error Message */}
                                     {selectedLog.errorMessage && (
-                                        <div className="mx-5 mt-3 p-3.5 bg-rose-50/50 border border-rose-100 text-rose-800 text-xs rounded-xl flex items-start gap-2.5">
-                                            <AlertCircle className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
-                                            <div className="space-y-1">
-                                                <p className="font-semibold text-rose-900 text-xs">{t("deliveryFailure")}</p>
-                                                <p className="font-mono break-all text-[11px] leading-relaxed">{selectedLog.errorMessage}</p>
-                                            </div>
+                                        <div className="mx-3 sm:mx-4 mt-3 p-3 border border-destructive/40 bg-destructive/5 rounded-md text-xs">
+                                            <p className="font-medium text-destructive">{t("deliveryFailure")}</p>
+                                            <p className="font-mono break-all text-foreground mt-1 leading-relaxed">{selectedLog.errorMessage}</p>
                                         </div>
                                     )}
 
-                                    {/* Tabs (Segmented Control style) */}
+                                    {/* Payload / Response / Headers */}
                                     <div className="flex-1 flex flex-col min-h-0">
-                                        <div className="flex border-b shrink-0 px-5 py-2.5 bg-slate-50/20 items-center justify-between">
-                                            <div className="bg-slate-100 p-0.5 rounded-lg flex gap-0.5 text-xs">
-                                                <button
-                                                    onClick={() => setActiveTab("payload")}
-                                                    className={cn(
-                                                        "px-3.5 py-1 rounded-md transition-all flex items-center gap-1.5 font-medium",
-                                                        activeTab === "payload"
-                                                            ? "bg-white shadow-sm text-slate-900 font-semibold"
-                                                            : "text-slate-500 hover:text-slate-900"
-                                                    )}
-                                                >
-                                                    <FileJson className="h-3.5 w-3.5" />
-                                                    {t("tabPayload")}
-                                                </button>
-                                                <button
-                                                    onClick={() => setActiveTab("response")}
-                                                    className={cn(
-                                                        "px-3.5 py-1 rounded-md transition-all flex items-center gap-1.5 font-medium",
-                                                        activeTab === "response"
-                                                            ? "bg-white shadow-sm text-slate-900 font-semibold"
-                                                            : "text-slate-500 hover:text-slate-900"
-                                                    )}
-                                                >
-                                                    <ArrowRight className="h-3.5 w-3.5" />
-                                                    {t("tabResponse")}
-                                                </button>
-                                                <button
-                                                    onClick={() => setActiveTab("headers")}
-                                                    className={cn(
-                                                        "px-3.5 py-1 rounded-md transition-all flex items-center gap-1.5 font-medium",
-                                                        activeTab === "headers"
-                                                            ? "bg-white shadow-sm text-slate-900 font-semibold"
-                                                            : "text-slate-500 hover:text-slate-900"
-                                                    )}
-                                                >
-                                                    <ShieldCheck className="h-3.5 w-3.5" />
-                                                    {t("tabHeaders")}
-                                                </button>
+                                        <div className="flex border-b border-border shrink-0 px-3 sm:px-4 py-2 items-center justify-between gap-2">
+                                            <div role="tablist" className="flex items-center gap-1">
+                                                {tabs.map((tab) => {
+                                                    const active = activeTab === tab.key;
+                                                    return (
+                                                        <button
+                                                            key={tab.key}
+                                                            type="button"
+                                                            role="tab"
+                                                            aria-selected={active}
+                                                            onClick={() => setActiveTab(tab.key)}
+                                                            className={cn(
+                                                                "h-11 sm:h-8 px-3 text-xs rounded-md border transition-colors duration-150",
+                                                                active
+                                                                    ? "bg-secondary text-foreground border-border font-medium"
+                                                                    : "bg-card text-muted-foreground border-transparent hover:text-foreground"
+                                                            )}
+                                                        >
+                                                            {tab.label}
+                                                        </button>
+                                                    );
+                                                })}
                                             </div>
                                         </div>
 
-                                        {/* Tab contents - Full bleed premium editor */}
-                                        <div className="flex-1 min-h-0 bg-[#0f141c] text-slate-100 relative flex flex-col border-t border-slate-800">
-                                            {/* Code Editor Header */}
-                                            <div className="bg-[#161c24] text-[10px] text-slate-400 font-semibold py-2 px-4 select-none flex items-center justify-between border-b border-slate-800 shrink-0">
-                                                <span className="font-mono tracking-wide text-slate-350">
+                                        <div className="flex-1 min-h-0 bg-muted flex flex-col">
+                                            <div className="text-xs text-muted-foreground py-1.5 px-3 sm:px-4 border-b border-border flex items-center justify-between gap-2 shrink-0">
+                                                <span className="font-mono truncate">
                                                     {activeTab === "payload" ? "payload.json" : activeTab === "response" ? "response.txt" : "headers.json"}
                                                 </span>
                                                 <Button
-                                                    variant="secondary"
+                                                    variant="outline"
                                                     size="sm"
-                                                    className="h-5.5 px-2 py-0 text-[10px] bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700/50 hover:border-slate-600 transition-all font-mono"
+                                                    className="h-11 sm:h-7 px-2 text-xs rounded-md shadow-none bg-card font-mono"
                                                     onClick={() => {
-                                                        const textToCopy = activeTab === "payload" 
+                                                        const textToCopy = activeTab === "payload"
                                                             ? formatJson(selectedLog.requestBody)
                                                             : activeTab === "response"
                                                                 ? selectedLog.responseBody || ""
                                                                 : formatJson(selectedLog.requestHeaders);
-                                                        const msg = activeTab === "payload" 
-                                                            ? t("copiedPayload") 
+                                                        const msg = activeTab === "payload"
+                                                            ? t("copiedPayload")
                                                             : activeTab === "response"
-                                                                ? t("copiedResponse") 
+                                                                ? t("copiedResponse")
                                                                 : t("copiedHeaders");
                                                         copyToClipboard(textToCopy, msg);
                                                     }}
                                                 >
-                                                    <Copy className="h-3 w-3 mr-1" />
+                                                    <Copy className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
                                                     {tCommon("copy")}
                                                 </Button>
                                             </div>
-                                            
-                                            {/* Code Box Scrolling */}
-                                            <div className="flex-1 overflow-auto p-5 select-text custom-scrollbar-dark">
-                                                <pre className="font-mono text-xs text-slate-300 leading-relaxed select-text py-1 whitespace-pre-wrap break-all">
+
+                                            <div className="flex-1 overflow-auto p-3 sm:p-4 select-text styled-scrollbar">
+                                                <pre className="font-mono text-xs text-foreground leading-relaxed select-text whitespace-pre-wrap break-all">
                                                     {activeTab === "payload" && (selectedLog.requestBody ? formatJson(selectedLog.requestBody) : "{}")}
                                                     {activeTab === "response" && (selectedLog.responseBody || t("noResponse"))}
                                                     {activeTab === "headers" && (selectedLog.requestHeaders ? formatJson(selectedLog.requestHeaders) : "{}")}
@@ -589,21 +585,16 @@ export default function WebhookLogDialog({ webhookId, webhookName, targetSession
                                     </div>
                                 </div>
                             ) : (
-                                <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground p-6 text-center space-y-3 bg-slate-50/10">
-                                    <div className="h-12 w-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
-                                        <FileJson className="h-6 w-6" />
-                                    </div>
-                                    <div className="max-w-[280px]">
-                                        <h4 className="text-sm font-semibold text-slate-800">{t("noLogSelected")}</h4>
-                                        <p className="text-xs text-muted-foreground mt-1">
-                                            {t("noLogSelectedDesc")}
-                                        </p>
+                                <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground p-6 text-center gap-3">
+                                    <FileJson className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                                    <div className="max-w-[280px] space-y-1">
+                                        <p className="text-sm font-medium text-foreground">{t("noLogSelected")}</p>
+                                        <p className="text-xs text-muted-foreground">{t("noLogSelectedDesc")}</p>
                                     </div>
                                 </div>
                             )}
                         </div>
-                    </div>
-                )}
+                </div>
             </DialogContent>
         </Dialog>
     );

@@ -45,7 +45,18 @@
     "next": "Próximo",
     "unknown": "Desconhecido",
     "deleted": "Excluído com sucesso",
-    "sortBy": "Ordenar por"
+    "sortBy": "Ordenar por",
+    "resetFilters": "Limpar filtros",
+    "noResults": "Nenhum resultado para esta busca ou filtro.",
+    "pageOf": "Página {page} de {totalPages}",
+    "totalResults": "Total {count} itens",
+    "loadFailed": "Falha ao carregar dados.",
+    "retry": "Tentar novamente",
+    "loadMore": "Carregar mais",
+    "sortNameAsc": "Nome A-Z",
+    "sortNameDesc": "Nome Z-A",
+    "sortNewest": "Mais recentes",
+    "sortOldest": "Mais antigos"
   },
   "language": {
     "label": "Idioma",
@@ -135,7 +146,16 @@
     "markAsReadTitle": "Marcar como lida",
     "deleteTitle": "Excluir",
     "toastDeleteFailed": "Falha ao excluir",
-    "summaryShowing": "Mostrando {current} de {total, plural, =1 {1 notificação} other {# notificações}}"
+    "summaryShowing": "Mostrando {current} de {total, plural, =1 {1 notificação} other {# notificações}}",
+    "searchPlaceholder": "Buscar notificações...",
+    "filterType": "Tipo",
+    "allTypes": "Todos os tipos",
+    "historyTitle": "Histórico de envios",
+    "historyDescription": "Notificações entregues aos usuários, mais recentes primeiro.",
+    "historyHint": "Uma linha por destinatário.",
+    "historyForbidden": "Apenas superadmin pode ver o histórico de envios.",
+    "historyEmpty": "Nenhuma notificação enviada ainda.",
+    "colRecipient": "Destinatário"
   },
   "auth": {
     "email": "E-mail",
@@ -242,7 +262,9 @@
       "placeholder": "Selecionar Sessão",
       "loading": "Carregando...",
       "noConnected": "Nenhuma sessão conectada encontrada.",
-      "refresh": "Atualizar Sessões"
+      "refresh": "Atualizar Sessões",
+      "sheetTitle": "Escolher sessão",
+      "searchPlaceholder": "Pesquisar nome ou ID da sessão"
     },
     "detail": {
       "back": "Voltar para Sessões",
@@ -579,7 +601,8 @@
     "subjectLabel": "Nome do Grupo",
     "subjectPlaceholder": "ex: Discussão de Projetos",
     "noGroupsMatching": "Nenhum grupo encontrado com os critérios.",
-    "noSessionSelected": "Nenhuma sessão selecionada."
+    "noSessionSelected": "Nenhuma sessão selecionada.",
+    "totalGroups": "Total: {total} grupos"
   },
   "labels": {
     "title": "Etiquetas",
@@ -605,7 +628,11 @@
     "searchContactsPlaceholder": "Buscar contatos...",
     "assigned": "Atribuído",
     "remove": "Remover",
-    "deleteConfirmDescriptionWithName": "Isso excluirá permanentemente a etiqueta {name} de todas as conversas vinculadas."
+    "deleteConfirmDescriptionWithName": "Isso excluirá permanentemente a etiqueta {name} de todas as conversas vinculadas.",
+    "searchPlaceholder": "Buscar etiquetas...",
+    "nameRequired": "O nome da etiqueta é obrigatório",
+    "totalLabels": "Total: {total} etiquetas",
+    "sortChatsDesc": "Mais conversas"
   },
   "autoreply": {
     "title": "Resposta Automática",
@@ -655,7 +682,21 @@
     "mediaDocument": "Documento",
     "includesMedia": "Inclui anexo de mídia",
     "deleteConfirmDescriptionWithName": "Tem certeza de que deseja excluir a resposta automática da palavra-chave {keyword}? Esta ação não pode ser desfeita.",
-    "updatedSuccess": "Regra de resposta automática atualizada"
+    "updatedSuccess": "Regra de resposta automática atualizada",
+    "searchPlaceholder": "Pesquisar palavra-chave ou resposta",
+    "filterMatch": "Correspondência",
+    "filterTrigger": "Aplica-se a",
+    "filterAll": "Todos",
+    "resetFilters": "Limpar filtros",
+    "sortNewest": "Mais recentes",
+    "sortOldest": "Mais antigos",
+    "sortKeyword": "Palavra-chave A-Z",
+    "noResults": "Nenhuma regra corresponde ao filtro",
+    "noResultsDesc": "Altere a busca ou limpe o filtro para ver outras regras.",
+    "resultCount": "{total} regras",
+    "pageRange": "{from}-{to} de {total}",
+    "pageOf": "Página {page} de {pages}",
+    "mediaOnly": "[Somente mídia]"
   },
   "botSettings": {
     "title": "Configurações do Bot",
@@ -732,7 +773,7 @@
     "antiBanTitle": "Proteção Anti-Banimento (Beta)",
     "antiBanDesc": "Evite que o seu número do WhatsApp seja detectado como spam ou banido adicionando atrasos aleatórios inteligentes entre as mensagens enviadas. Isso se aplica a todas as ações: respostas do bot, respostas automáticas, transmissões, mensagens agendadas e chamadas de API para esta sessão.",
     "antiSpamDelayLabel": "Habilitar atraso anti-spam",
-    "antiSpamDelayDesc": "Quando ativado, as mensagens serão enfileiradas e enviadas com um atraso aleatório se o limite de taxa for atingido. As mensagens nunca são rejeitadas — apenas atrasadas.",
+    "antiSpamDelayDesc": "Quando ativado, as mensagens são enfileiradas e enviadas com um atraso aleatório se o limite de taxa for atingido. As mensagens nunca são rejeitadas, apenas atrasadas.",
     "howItWorksTitle": "💡 Como funciona",
     "howItWorksDesc": "O sistema monitora quantas mensagens esta sessão envia dentro de uma janela de tempo. Se o número de mensagens exceder o limite dentro da janela de tempo, cada mensagem subsequente será atrasada por um valor aleatório entre o atraso mínimo e máximo. Assim que a janela de tempo é reiniciada, as mensagens voltam à velocidade normal.",
     "thresholdLabel": "Limite de mensagens",
@@ -781,7 +822,9 @@
     "storageDesc": "Sistemas de arquivos montados e uso atual do espaço.",
     "noDiskInfo": "Nenhuma informação de disco disponível",
     "heap": "Heap",
-    "uptimeLabel": "Tempo de atividade"
+    "uptimeLabel": "Tempo de atividade",
+    "historyTitle": "Amostras recentes",
+    "historyHint": "Últimas {count} leituras, intervalo de 3 s"
   },
   "settings": {
     "title": "Configurações do Sistema",
@@ -848,7 +891,10 @@
     "unauthorizedSuperAdmin": "Não autorizado. Apenas Super Admin pode visualizar usuários.",
     "userUpdated": "Usuário atualizado",
     "userCreated": "Usuário criado",
-    "userDeleted": "Usuário excluído"
+    "userDeleted": "Usuário excluído",
+    "searchPlaceholder": "Buscar nome ou e-mail...",
+    "allRoles": "Todas as funções",
+    "totalUsers": "Total: {total} usuários"
   },
   "webhooks": {
     "title": "Webhooks e API",
@@ -931,7 +977,7 @@
     },
     "logs": {
       "dialogTitle": "Logs de Entrega de Webhooks",
-      "dialogDesc": "{name} — Monitore payloads de eventos, cabeçalhos de resposta do servidor e latência.",
+      "dialogDesc": "{name}: monitore payloads de eventos, cabeçalhos de resposta do servidor e latência.",
       "loading": "Carregando logs...",
       "empty": "Nenhum log de entrega ainda",
       "emptyDesc": "Os logs aparecerão aqui assim que os webhooks forem disparados ou ao clicar em \"Testar\".",
@@ -952,8 +998,21 @@
       "copiedHeaders": "Cabeçalhos copiados",
       "noResponse": "Nenhum corpo de resposta retornado do servidor.",
       "noLogSelected": "Nenhum Log Selecionado",
-      "noLogSelectedDesc": "Selecione uma tentativa de webhook na barra lateral para inspecionar metadados e payloads."
-    }
+      "noLogSelectedDesc": "Selecione uma tentativa de webhook na barra lateral para inspecionar metadados e payloads.",
+      "searchPlaceholder": "Buscar payload ou URL",
+      "filterAll": "Todos",
+      "filterSuccess": "Sucesso",
+      "filterFailed": "Falha",
+      "noMatches": "Nenhum log corresponde aos filtros",
+      "resetFilters": "Limpar filtros"
+    },
+    "searchPlaceholder": "Buscar nome ou URL do webhook",
+    "filterAll": "Todos",
+    "filterActive": "Ativos",
+    "filterInactive": "Inativos",
+    "resetFilters": "Limpar filtros",
+    "noMatches": "Nenhum webhook corresponde aos filtros",
+    "loadFailed": "Não foi possível carregar os webhooks. Verifique o log do servidor e tente novamente."
   },
   "sticker": {
     "title": "Criador de Figurinhas",
@@ -986,7 +1045,22 @@
     "clickToUpload": "Clique para enviar",
     "orDragDrop": "ou arraste e solte",
     "imageFile": "Arquivo de Imagem",
-    "qualityInputLabel": "Qualidade (1-100)"
+    "qualityInputLabel": "Qualidade (1-100)",
+    "modeLabel": "Tipo de figurinha",
+    "modePlain": "Figurinha comum",
+    "modeSound": "Figurinha com som",
+    "selectVisual": "Imagem ou Vídeo",
+    "visualFormats": "PNG, JPG, WEBP, GIF, MP4, MOV ou WEBM (máx. 20MB)",
+    "audioLabel": "Áudio da figurinha",
+    "useVideoAudio": "Usar o áudio do vídeo",
+    "audioHint": "Escolher arquivo de áudio (MP3, OGG, WAV, M4A)",
+    "audioHelp": "O áudio é convertido para Ogg/Opus (mono, máx 10s, ≤ 950 KB). O WhatsApp só reproduz quando o destinatário toca no ícone de alto-falante.",
+    "audioRequired": "Adicione um arquivo de áudio ou ative o áudio do vídeo",
+    "sendSoundSticker": "Criar e Enviar Figurinha com Som",
+    "previewSoundDesc": "Pré-visualização com o selo de som.",
+    "audioAttached": "Áudio: {name}",
+    "videoAudioAttached": "Usando o áudio do vídeo",
+    "audioMissing": "Nenhum áudio selecionado"
   },
   "media": {
     "title": "Gerenciador de Mídia",
@@ -1017,7 +1091,15 @@
     "toastDeleted": "{count} arquivo(s) excluído(s)",
     "toastDeleteFailedPartial": "Falha ao excluir {count} arquivo(s)",
     "toastDeleteFailed": "Falha ao excluir arquivos",
-    "toastLoadFailed": "Falha ao carregar arquivos de mídia"
+    "toastLoadFailed": "Falha ao carregar arquivos de mídia",
+    "sortLabel": "Ordenar por",
+    "sortNewest": "Mais recentes",
+    "sortOldest": "Mais antigos",
+    "sortLargest": "Maiores primeiro",
+    "sortSmallest": "Menores primeiro",
+    "sortName": "Nome (A-Z)",
+    "resetFilters": "Limpar filtros",
+    "showing": "Exibindo {from}-{to} de {total}"
   },
   "scheduler": {
     "title": "Agendador",
@@ -1113,7 +1195,21 @@
     "toastUpdateFailed": "Falha ao atualizar agendamento",
     "toastDeleted": "Agendamento excluído com sucesso",
     "toastDeleteFailed": "Falha ao excluir agendamento",
-    "toastError": "Ocorreu um erro"
+    "toastError": "Ocorreu um erro",
+    "filterAll": "Todos",
+    "filterType": "Tipo",
+    "filterStatus": "Status",
+    "resetFilters": "Limpar filtros",
+    "sortNearest": "Mais próximos",
+    "sortFurthest": "Mais distantes",
+    "resultCount": "{total} agendamentos",
+    "pageRange": "{from}-{to} de {total}",
+    "pageOf": "Página {page} de {pages}",
+    "noResults": "Nenhum agendamento corresponde ao filtro",
+    "noResultsDesc": "Altere a busca ou limpe o filtro para ver outros agendamentos.",
+    "noPendingDesc": "Mensagens agendadas aguardando envio aparecem aqui.",
+    "noHistoryDesc": "Mensagens enviadas ou com falha aparecem aqui.",
+    "pendingBadge": "Pendente"
   },
   "profile": {
     "title": "Perfil do WhatsApp",
@@ -1197,6 +1293,11 @@
     "statTotal": "Total de Endpoints",
     "statCategories": "Categorias",
     "statPost": "Endpoints POST",
-    "statGet": "Endpoints GET"
+    "statGet": "Endpoints GET",
+    "resetFilters": "Limpar filtros",
+    "copyPath": "Copiar caminho",
+    "copiedPath": "Endpoint copiado",
+    "showing": "{from}-{to} de {total} endpoints",
+    "methodAll": "Todos os métodos"
   }
 }

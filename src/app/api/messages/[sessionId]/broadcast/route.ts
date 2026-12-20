@@ -4,6 +4,7 @@ import { waManager } from "@/modules/whatsapp/manager";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
 import { sanitizePhoneToJid } from "@/lib/jid-utils";
 import { safeFetchBuffer } from "@/lib/security";
+import { safeUploadFilename, isAllowedMediaUrl } from "@/lib/media-upload";
 import { z } from "zod";
 import path from "path";
 import crypto from "crypto";
@@ -105,6 +106,13 @@ export async function POST(
         }
 
         const { sessionId } = await params;
+
+        // Authorize before touching the filesystem or parsing the body
+        const canAccess = await canAccessSession(user.id, user.role, sessionId);
+        if (!canAccess) {
+            return NextResponse.json({ status: false, message: "Forbidden", error: "Forbidden" }, { status: 403 });
+        }
+
         const contentType = request.headers.get("content-type") || "";
 
         let recipientsInput: string[] = [];
@@ -159,14 +167,13 @@ export async function POST(
                 }
                 const arrayBuf = await file.arrayBuffer();
                 buffer = Buffer.from(arrayBuf);
-                const fileExt = path.extname(file.name) || (
-                    type === "image" ? ".jpeg" :
-                    type === "video" ? ".mp4" :
-                    type === "audio" ? ".mp3" : ".bin"
-                );
                 const uniqueId = crypto.randomBytes(8).toString("hex");
-                const savedFilename = `${sessionId}-${uniqueId}${fileExt}`;
-                await writeFile(path.join(MEDIA_DIR, savedFilename), buffer);
+                const savedFilename = safeUploadFilename(sessionId, file.name, uniqueId, type);
+                const targetPath = path.resolve(MEDIA_DIR, savedFilename);
+                if (!targetPath.startsWith(path.resolve(MEDIA_DIR) + path.sep)) {
+                    return NextResponse.json({ status: false, message: "Invalid file path", error: "Invalid file path" }, { status: 400 });
+                }
+                await writeFile(targetPath, buffer);
                 mediaUrl = `/api/media/${encodeURIComponent(savedFilename)}`;
                 if (!fileName) fileName = file.name;
                 if (!mediaType) mediaType = file.type || null;
@@ -191,6 +198,13 @@ export async function POST(
 
         // If mediaUrl exists and buffer not yet loaded, resolve buffer once
         if (!buffer && mediaUrl) {
+            if (!isAllowedMediaUrl(mediaUrl)) {
+                return NextResponse.json({
+                    status: false,
+                    message: "Invalid media URL",
+                    error: "Media URL must be an uploaded /api/media/ file or an http(s) URL"
+                }, { status: 400 });
+            }
             try {
                 if (mediaUrl.startsWith("/api/media/")) {
                     const rawName = decodeURIComponent(mediaUrl.replace("/api/media/", ""));
@@ -212,6 +226,15 @@ export async function POST(
                     error: err.message
                 }, { status: 400 });
             }
+        }
+
+        // Never let an unresolved mediaUrl reach Baileys (it would be read as a local file path)
+        if (mediaUrl && !buffer) {
+            return NextResponse.json({
+                status: false,
+                message: "Media could not be loaded",
+                error: "Media could not be loaded"
+            }, { status: 400 });
         }
 
         // Validate payload according to type
@@ -251,11 +274,6 @@ export async function POST(
                 { status: false, message: "No valid recipient JIDs provided", error: "No valid recipient JIDs" },
                 { status: 400 }
             );
-        }
-
-        const canAccess = await canAccessSession(user.id, user.role, sessionId);
-        if (!canAccess) {
-            return NextResponse.json({ status: false, message: "Forbidden", error: "Forbidden" }, { status: 403 });
         }
 
         const instance = waManager.getInstance(sessionId);

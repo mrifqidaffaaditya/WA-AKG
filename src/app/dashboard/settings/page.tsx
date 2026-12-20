@@ -3,16 +3,15 @@
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { RefreshCw, Save, AlertCircle } from "lucide-react";
+import { RefreshCw, Save } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
 export default function SettingsPage() {
     const t = useTranslations("settings");
-    const tCommon = useTranslations("common");
     const { data: authSession } = useSession();
     const isSuperAdmin = (authSession?.user as any)?.role === "SUPERADMIN";
 
@@ -81,43 +80,54 @@ export default function SettingsPage() {
         }
     };
 
-    const inputClass = "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+    const handleCheckUpdates = async () => {
+        setSystemLoading(true);
+        try {
+            const res = await fetch("/api/system/check-updates", { method: "POST" });
+            const data = await res.json();
+            if (data.status) {
+                toast.success(data.message || "Check complete!");
+            } else {
+                toast.error(data.message || "Failed to check updates");
+            }
+        } catch (e) {
+            toast.error(t("checkUpdatesError"));
+        } finally {
+            setSystemLoading(false);
+        }
+    };
 
     return (
-        <div className="space-y-6">
-            <div>
-                <h2 className="text-xl sm:text-3xl font-bold tracking-tight">{t("title")}</h2>
-                <p className="text-muted-foreground text-sm mt-1">{t("headerSubtitle")}</p>
+        <div className="mx-auto max-w-3xl space-y-5">
+            <div className="min-w-0">
+                <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
+                <p className="mt-1 text-sm text-muted-foreground">{t("headerSubtitle")}</p>
             </div>
 
             {!isSuperAdmin && (
-                <Card className="border-yellow-200 bg-yellow-50">
-                    <CardContent className="pt-6">
-                        <div className="flex items-start gap-3">
-                            <AlertCircle className="h-5 w-5 text-yellow-600 mt-0.5" />
-                            <div>
-                                <p className="text-sm font-medium text-yellow-900">{t("viewOnlyTitle")}</p>
-                                <p className="text-xs text-yellow-700 mt-1">
-                                    {t("viewOnlyDesc")}
-                                </p>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
+                <div className="flex items-start gap-3 rounded-md border border-border bg-muted/40 p-3">
+                    <span className="led led-warn mt-1.5" aria-hidden="true" />
+                    <div className="min-w-0">
+                        <p className="text-sm font-medium">{t("viewOnlyTitle")}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{t("viewOnlyDesc")}</p>
+                    </div>
+                </div>
             )}
 
             {/* System Configuration (Global) */}
-            <Card className="border-primary/20 bg-primary/5">
-                <CardHeader>
-                    <CardTitle className="text-xl">{t("appConfigTitle")}</CardTitle>
-                    <CardDescription>{t("appConfigDesc")}</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <div className="grid sm:grid-cols-2 gap-4">
+            <section className="rounded-lg border border-border bg-card">
+                <div className="border-b border-border px-3 py-2.5 sm:px-4">
+                    <h2 className="text-sm font-medium">{t("appConfigTitle")}</h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{t("appConfigDesc")}</p>
+                </div>
+
+                <div className="divide-y divide-border">
+                    <div className="grid gap-4 p-3 sm:grid-cols-2 sm:p-4">
                         <div className="grid gap-2">
-                            <Label>{t("appName")}</Label>
-                            <input
-                                className={inputClass}
+                            <Label htmlFor="settings-app-name">{t("appName")}</Label>
+                            <Input
+                                id="settings-app-name"
+                                className="h-11 sm:h-10"
                                 placeholder="WA-AKG"
                                 value={systemConfig.appName}
                                 onChange={(e) => setSystemConfig(prev => ({ ...prev, appName: e.target.value }))}
@@ -127,9 +137,10 @@ export default function SettingsPage() {
                         </div>
 
                         <div className="grid gap-2">
-                            <Label>{t("timezone")}</Label>
+                            <Label htmlFor="settings-timezone">{t("timezone")}</Label>
                             <select
-                                className={inputClass}
+                                id="settings-timezone"
+                                className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm outline-none transition-colors focus-visible:border-ring disabled:cursor-not-allowed disabled:opacity-50"
                                 value={systemConfig.timezone}
                                 onChange={(e) => setSystemConfig(prev => ({ ...prev, timezone: e.target.value }))}
                                 disabled={!isSuperAdmin}
@@ -144,11 +155,12 @@ export default function SettingsPage() {
                         </div>
                     </div>
 
-                    <div className="grid sm:grid-cols-2 gap-4">
+                    <div className="grid gap-4 p-3 sm:grid-cols-2 sm:p-4">
                         <div className="grid gap-2">
-                            <Label>{t("logoUrl")}</Label>
-                            <input
-                                className={inputClass}
+                            <Label htmlFor="settings-logo">{t("logoUrl")}</Label>
+                            <Input
+                                id="settings-logo"
+                                className="h-11 font-mono text-xs sm:h-10"
                                 placeholder={t("logoPlaceholder")}
                                 value={systemConfig.logoUrl}
                                 onChange={(e) => setSystemConfig(prev => ({ ...prev, logoUrl: e.target.value }))}
@@ -157,9 +169,10 @@ export default function SettingsPage() {
                             <p className="text-xs text-muted-foreground">{t("logoUrlDesc")}</p>
                         </div>
                         <div className="grid gap-2">
-                            <Label>{t("faviconUrl")}</Label>
-                            <input
-                                className={inputClass}
+                            <Label htmlFor="settings-favicon">{t("faviconUrl")}</Label>
+                            <Input
+                                id="settings-favicon"
+                                className="h-11 font-mono text-xs sm:h-10"
                                 placeholder="/favicon.ico"
                                 value={(systemConfig as any).faviconUrl || ""}
                                 onChange={(e) => setSystemConfig(prev => ({ ...prev, faviconUrl: e.target.value }))}
@@ -169,10 +182,10 @@ export default function SettingsPage() {
                         </div>
                     </div>
 
-                    <div className="flex items-center justify-between space-x-2 pt-2 border-t border-border/50">
-                        <Label htmlFor="enable-registration" className="flex flex-col space-y-1">
+                    <div className="flex items-center justify-between gap-4 p-3 sm:p-4">
+                        <Label htmlFor="enable-registration" className="flex flex-col gap-1">
                             <span>{t("enableRegistrationLabel")}</span>
-                            <span className="font-normal text-xs text-muted-foreground">{t("enableRegistrationSub")}</span>
+                            <span className="text-xs font-normal text-muted-foreground">{t("enableRegistrationSub")}</span>
                         </Label>
                         <Switch
                             id="enable-registration"
@@ -182,48 +195,37 @@ export default function SettingsPage() {
                         />
                     </div>
 
-                    <div className="pt-2">
-                        <Button onClick={handleSaveSystem} disabled={systemLoading || !isSuperAdmin}>
-                            {systemLoading ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+                    <div className="flex justify-end p-3 sm:p-4">
+                        <Button
+                            className="h-11 w-full sm:h-10 sm:w-auto"
+                            onClick={handleSaveSystem}
+                            disabled={systemLoading || !isSuperAdmin}
+                        >
+                            {systemLoading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                             {t("saveConfig")}
                         </Button>
                     </div>
-                </CardContent>
-            </Card>
+                </div>
+            </section>
 
             {/* System Updates */}
-            <Card>
-                <CardHeader>
-                    <CardTitle>{t("systemUpdatesTitle")}</CardTitle>
-                    <CardDescription>{t("systemUpdatesDesc")}</CardDescription>
-                </CardHeader>
-                <CardContent>
+            <section className="rounded-lg border border-border bg-card">
+                <div className="border-b border-border px-3 py-2.5 sm:px-4">
+                    <h2 className="text-sm font-medium">{t("systemUpdatesTitle")}</h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{t("systemUpdatesDesc")}</p>
+                </div>
+                <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-end sm:p-4">
                     <Button
                         variant="outline"
-                        className="w-full"
-                        onClick={async () => {
-                            setSystemLoading(true);
-                            try {
-                                const res = await fetch("/api/system/check-updates", { method: "POST" });
-                                const data = await res.json();
-                                if (data.status) {
-                                    toast.success(data.message || "Check complete!");
-                                } else {
-                                    toast.error(data.message || "Failed to check updates");
-                                }
-                            } catch (e) {
-                                toast.error(t("checkUpdatesError"));
-                            } finally {
-                                setSystemLoading(false);
-                            }
-                        }}
+                        className="h-11 w-full sm:h-10 sm:w-auto"
+                        onClick={handleCheckUpdates}
                         disabled={systemLoading}
                     >
-                        <RefreshCw className={`mr-2 h-4 w-4 ${systemLoading ? 'animate-spin' : ''}`} />
+                        <RefreshCw className={systemLoading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
                         {t("checkUpdates")}
                     </Button>
-                </CardContent>
-            </Card>
+                </div>
+            </section>
         </div>
     );
 }

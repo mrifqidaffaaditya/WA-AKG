@@ -5,8 +5,18 @@ import { canAccessSession } from "@/lib/api-auth";
 import { getAuthenticatedUserForAction } from "@/lib/server-action-auth";
 import { Prisma } from "@prisma/client";
 
-// Fetch rules directly from DB without API call
-export async function getAutoReplies(sessionId: string) {
+export type AutoReplyListQuery = {
+    q?: string;
+    matchType?: string;
+    triggerType?: string;
+    sort?: "newest" | "oldest" | "keyword";
+    page?: number;
+    pageSize?: number;
+};
+
+// Fetch rules directly from DB without API call. Filtering and paging happen in
+// SQL so the page never loads the whole table for a session.
+export async function getAutoReplies(sessionId: string, query: AutoReplyListQuery = {}) {
     const nextAuthSession = await getAuthenticatedUserForAction();
     if (!nextAuthSession) {
         throw new Error("Unauthorized");
@@ -26,12 +36,47 @@ export async function getAutoReplies(sessionId: string) {
         throw new Error("Session not found");
     }
 
-    const rules = await prisma.autoReply.findMany({
-        where: { sessionId: session.id },
-        orderBy: { createdAt: 'desc' }
-    });
+    const where: Prisma.AutoReplyWhereInput = { sessionId: session.id };
 
-    return rules;
+    const q = (query.q || "").trim();
+    if (q) {
+        where.OR = [
+            { keyword: { contains: q } },
+            { response: { contains: q } }
+        ];
+    }
+    if (query.matchType && query.matchType !== "ALL") {
+        where.matchType = query.matchType;
+    }
+    if (query.triggerType && query.triggerType !== "ALL") {
+        where.triggerType = query.triggerType;
+    }
+
+    const orderBy: Prisma.AutoReplyOrderByWithRelationInput =
+        query.sort === "oldest" ? { createdAt: "asc" }
+            : query.sort === "keyword" ? { keyword: "asc" }
+                : { createdAt: "desc" };
+
+    const pageSize = Math.min(Math.max(query.pageSize ?? 25, 1), 100);
+    const page = Math.max(query.page ?? 1, 1);
+
+    const [rules, total] = await prisma.$transaction([
+        prisma.autoReply.findMany({
+            where,
+            orderBy: [orderBy, { id: "asc" }],
+            take: pageSize,
+            skip: (page - 1) * pageSize
+        }),
+        prisma.autoReply.count({ where })
+    ]);
+
+    return {
+        data: rules,
+        total,
+        page,
+        pageSize,
+        hasMore: page * pageSize < total
+    };
 }
 
 // Create a new auto reply directly to DB

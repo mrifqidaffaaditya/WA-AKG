@@ -21,7 +21,6 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import {
-    Sparkles,
     Send,
     Plus,
     Trash2,
@@ -30,11 +29,7 @@ import {
     Copy,
     ListFilter,
     MousePointerClick,
-    Zap,
-    CheckCircle2,
-    Loader2,
-    HelpCircle,
-    Layers
+    Loader2
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -94,9 +89,9 @@ export function InteractiveMessageDialog({
                 body: `Halo kak ${displayName}! Apakah Anda ingin melanjutkan transaksi dan mengonfirmasi pesanan hari ini?`,
                 footer: "Balas dengan memilih salah satu tombol",
                 buttons: [
-                    { type: "quick_reply", displayText: "✅ Ya, Lanjutkan", id: "btn_yes" },
-                    { type: "quick_reply", displayText: "❌ Batalkan", id: "btn_no" },
-                    { type: "quick_reply", displayText: "💬 Tanya CS", id: "btn_cs" }
+                    { type: "quick_reply", displayText: "Ya, Lanjutkan", id: "btn_yes" },
+                    { type: "quick_reply", displayText: "Batalkan", id: "btn_no" },
+                    { type: "quick_reply", displayText: "Tanya CS", id: "btn_cs" }
                 ]
             }
         },
@@ -107,13 +102,13 @@ export function InteractiveMessageDialog({
             description: t("presets.ctaDescription"),
             badge: t("presets.ctaBadge"),
             payload: {
-                title: "Promo Spesial Hari Ini! 🎉",
+                title: "Promo Spesial Hari Ini",
                 body: "Dapatkan diskon potongan hingga 50% untuk pesanan Anda. Gunakan kode promo eksklusif berikut sebelum habis!",
                 footer: "Syarat & ketentuan berlaku",
                 buttons: [
-                    { type: "cta_url", displayText: "🌐 Kunjungi Website", url: "https://google.com" },
-                    { type: "cta_call", displayText: "📞 Hubungi Support", phoneNumber: "+628123456789" },
-                    { type: "cta_copy", displayText: "📋 Salin Kode: DISKON50", copyCode: "DISKON50" }
+                    { type: "cta_url", displayText: "Kunjungi Website", url: "https://google.com" },
+                    { type: "cta_call", displayText: "Hubungi Support", phoneNumber: "+628123456789" },
+                    { type: "cta_copy", displayText: "Salin Kode: DISKON50", copyCode: "DISKON50" }
                 ]
             }
         },
@@ -131,7 +126,7 @@ export function InteractiveMessageDialog({
                     {
                         type: "single_select",
                         title: "Daftar Layanan",
-                        buttonText: "📋 Buka Pilihan Menu",
+                        buttonText: "Buka Pilihan Menu",
                         sections: [
                             {
                                 title: "Layanan Utama",
@@ -159,12 +154,12 @@ export function InteractiveMessageDialog({
             description: t("presets.announcementDescription"),
             badge: t("presets.announcementBadge"),
             payload: {
-                title: "📢 PEMBERITAHUAN SISTEM",
+                title: "PEMBERITAHUAN SISTEM",
                 body: "Halo, sistem kami akan melakukan pemeliharaan rutin pada malam ini pukul 23:00 WIB. Terima kasih atas pengertian Anda.",
                 footer: "Pusat Informasi Otomasi",
                 buttons: [
-                    { type: "quick_reply", displayText: "👍 Mengerti", id: "ack_ok" },
-                    { type: "cta_url", displayText: "📖 Baca Catatan Rilis", url: "https://google.com" }
+                    { type: "quick_reply", displayText: "Mengerti", id: "ack_ok" },
+                    { type: "cta_url", displayText: "Baca Catatan Rilis", url: "https://google.com" }
                 ]
             }
         }
@@ -294,13 +289,13 @@ export function InteractiveMessageDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden border border-border/60 shadow-2xl">
+            <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden border border-border rounded-xl">
                 {/* Header */}
-                <DialogHeader className="px-6 py-4 border-b bg-gradient-to-r from-primary/5 via-background to-background">
+                <DialogHeader className="px-5 sm:px-6 py-4 border-b border-border bg-background">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
-                            <div className="h-9 w-9 rounded-xl bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
-                                <Sparkles className="h-5 w-5" />
+                            <div className="h-9 w-9 rounded-md bg-card flex items-center justify-center text-muted-foreground border border-border">
+                                <MousePointerClick className="h-4 w-4" />
                             </div>
                             <div>
                                 <DialogTitle className="text-base font-semibold flex items-center gap-2">
@@ -316,25 +311,23 @@ export function InteractiveMessageDialog({
 
                 {/* Tabs */}
                 <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
-                    <div className="px-6 pt-3 pb-1 border-b bg-muted/20">
-                        <TabsList className="grid grid-cols-2 w-full max-w-sm">
-                            <TabsTrigger value="presets" className="text-xs flex items-center gap-2">
-                                <Zap className="h-3.5 w-3.5 text-amber-500" />
+                    <div className="px-5 sm:px-6 pt-3 pb-1 border-b border-border bg-background">
+                        <TabsList className="grid grid-cols-2 w-full max-w-sm h-11 sm:h-9">
+                            <TabsTrigger value="presets" className="text-xs">
                                 {t("tabPresets")}
                             </TabsTrigger>
-                            <TabsTrigger value="custom" className="text-xs flex items-center gap-2">
-                                <Layers className="h-3.5 w-3.5 text-blue-500" />
+                            <TabsTrigger value="custom" className="text-xs">
                                 {t("tabCustom")}
                             </TabsTrigger>
                         </TabsList>
                     </div>
 
                     {/* TAB 1: 1-Click Test Triggers */}
-                    <TabsContent value="presets" className="flex-1 overflow-y-auto p-6 space-y-4 m-0">
-                        <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 flex items-start gap-3 text-xs text-amber-900 dark:text-amber-200">
-                            <Zap className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+                    <TabsContent value="presets" className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4 m-0 styled-scrollbar">
+                        <div className="bg-muted border border-border rounded-md p-3 flex items-start gap-3 text-xs">
+                            <span aria-hidden className="led led-warn mt-1" />
                             <div>
-                                <p className="font-semibold">{t("bannerTitle")}</p>
+                                <p className="font-medium text-foreground">{t("bannerTitle")}</p>
                                 <p className="text-muted-foreground mt-0.5">
                                     {t("bannerDesc")}
                                 </p>
@@ -345,32 +338,32 @@ export function InteractiveMessageDialog({
                             {presets.map((preset) => (
                                 <div
                                     key={preset.id}
-                                    className="rounded-xl border border-border/60 bg-card p-4 flex flex-col justify-between hover:border-primary/40 hover:shadow-md transition-all group"
+                                    className="rounded-lg border border-border bg-card p-4 flex flex-col justify-between hover:border-muted-foreground/40 transition-colors group"
                                 >
                                     <div>
                                         <div className="flex items-center justify-between mb-1.5">
-                                            <h4 className="font-semibold text-sm text-foreground group-hover:text-primary transition-colors">
+                                            <h4 className="font-medium text-sm text-foreground">
                                                 {preset.title}
                                             </h4>
-                                            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                                            <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-sm bg-muted text-muted-foreground border border-border">
                                                 {preset.badge}
                                             </span>
                                         </div>
                                         <p className="text-xs font-medium text-muted-foreground mb-2">{preset.subtitle}</p>
-                                        <p className="text-xs text-muted-foreground/80 leading-relaxed mb-3">
+                                        <p className="text-xs text-muted-foreground leading-relaxed mb-3">
                                             {preset.description}
                                         </p>
 
                                         {/* Mock preview buttons */}
-                                        <div className="bg-muted/40 rounded-lg p-2.5 mb-4 border border-border/30 space-y-1.5">
+                                        <div className="bg-muted rounded-md p-2.5 mb-4 border border-border space-y-1.5">
                                             <p className="text-[11px] font-medium text-foreground line-clamp-2">
                                                 {preset.payload.body}
                                             </p>
-                                            <div className="pt-1.5 border-t border-border/40 space-y-1">
+                                            <div className="pt-1.5 border-t border-border space-y-1">
                                                 {preset.payload.buttons.map((b: any, i) => (
                                                     <div
                                                         key={i}
-                                                        className="text-[10px] font-medium py-1 px-2 rounded bg-background/80 border border-border/50 text-center text-primary flex items-center justify-center gap-1.5 shadow-2xs"
+                                                        className="text-[11px] font-medium py-1 px-2 rounded-sm bg-background border border-border text-center text-foreground flex items-center justify-center gap-1.5"
                                                     >
                                                         {b.type === "cta_url" && <ExternalLink className="h-3 w-3" />}
                                                         {b.type === "cta_call" && <PhoneCall className="h-3 w-3" />}
@@ -386,7 +379,7 @@ export function InteractiveMessageDialog({
 
                                     <Button
                                         size="sm"
-                                        className="w-full text-xs font-semibold gap-2"
+                                        className="w-full h-11 sm:h-9 text-xs font-medium gap-2 shadow-none"
                                         disabled={sendingPreset !== null}
                                         onClick={() => handleSendPreset(preset)}
                                     >
@@ -397,7 +390,7 @@ export function InteractiveMessageDialog({
                                             </>
                                         ) : (
                                             <>
-                                                <Zap className="h-3.5 w-3.5 text-amber-400" />
+                                                <MousePointerClick className="h-3.5 w-3.5" />
                                                 {t("triggerTestNow")}
                                             </>
                                         )}
@@ -408,7 +401,7 @@ export function InteractiveMessageDialog({
                     </TabsContent>
 
                     {/* TAB 2: Custom Builder */}
-                    <TabsContent value="custom" className="flex-1 overflow-y-auto p-6 m-0">
+                    <TabsContent value="custom" className="flex-1 overflow-y-auto p-5 sm:p-6 m-0 styled-scrollbar">
                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                             {/* Editor Left Column (7 cols) */}
                             <div className="lg:col-span-7 space-y-4">
@@ -444,10 +437,10 @@ export function InteractiveMessageDialog({
                                 </div>
 
                                 {/* Dynamic Buttons */}
-                                <div className="space-y-2 pt-2 border-t border-border/40">
+                                <div className="space-y-2 pt-2 border-t border-border">
                                     <div className="flex items-center justify-between">
                                         <Label className="text-xs font-medium flex items-center gap-1.5">
-                                            <MousePointerClick className="h-3.5 w-3.5 text-primary" />
+                                            <MousePointerClick className="h-3.5 w-3.5 text-muted-foreground" />
                                             {t("buttonsCount", { count: buttons.length })}
                                         </Label>
                                         <Button
@@ -456,7 +449,7 @@ export function InteractiveMessageDialog({
                                             size="sm"
                                             onClick={handleAddButton}
                                             disabled={buttons.length >= 10}
-                                            className="h-7 text-xs gap-1.5"
+                                            className="h-11 sm:h-8 text-xs gap-1.5 shadow-none"
                                         >
                                             <Plus className="h-3.5 w-3.5" />
                                             {t("addButton")}
@@ -465,17 +458,17 @@ export function InteractiveMessageDialog({
 
                                     <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
                                         {buttons.length === 0 && (
-                                            <p className="text-xs text-muted-foreground text-center py-4 bg-muted/20 rounded-lg border border-dashed">
+                                            <p className="text-xs text-muted-foreground text-center py-4 bg-muted rounded-md border border-dashed border-border">
                                                 {t("noButtons")}
                                             </p>
                                         )}
                                         {buttons.map((btn, index) => (
                                             <div
                                                 key={btn.id}
-                                                className="p-3 rounded-lg border border-border/60 bg-muted/20 space-y-2 text-xs"
+                                                className="p-3 rounded-md border border-border bg-background space-y-2 text-xs"
                                             >
                                                 <div className="flex items-center gap-2">
-                                                    <span className="h-5 w-5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold flex items-center justify-center shrink-0">
+                                                    <span className="h-5 w-5 rounded-sm bg-muted text-muted-foreground text-[11px] font-mono tnum flex items-center justify-center shrink-0">
                                                         {index + 1}
                                                     </span>
                                                     <div className="w-36 shrink-0">
@@ -509,7 +502,8 @@ export function InteractiveMessageDialog({
                                                         type="button"
                                                         variant="ghost"
                                                         size="icon"
-                                                        className="h-8 w-8 text-muted-foreground hover:text-destructive shrink-0"
+                                                        aria-label={`Remove button ${index + 1}`}
+                                                        className="h-11 w-11 sm:h-8 sm:w-8 text-muted-foreground hover:text-destructive shadow-none shrink-0"
                                                         onClick={() => handleRemoveButton(btn.id)}
                                                     >
                                                         <Trash2 className="h-3.5 w-3.5" />
@@ -578,39 +572,39 @@ export function InteractiveMessageDialog({
                             {/* Preview Right Column (5 cols) */}
                             <div className="lg:col-span-5 flex flex-col">
                                 <Label className="text-xs font-medium mb-2 flex items-center gap-1.5 text-muted-foreground">
-                                    <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                                    <MousePointerClick className="h-3.5 w-3.5" />
                                     {t("mockupTitle")}
                                 </Label>
 
                                 {/* WhatsApp bubble mockup */}
-                                <div className="flex-1 bg-[#efeae2] dark:bg-[#0b141a] p-4 rounded-xl border border-border/50 flex flex-col justify-center items-center shadow-inner relative overflow-hidden min-h-[300px]">
-                                    <div className="w-full max-w-xs bg-white dark:bg-[#1f2c34] rounded-2xl shadow-md border border-border/20 overflow-hidden text-left">
+                                <div className="flex-1 bg-muted p-4 rounded-lg border border-border flex flex-col justify-center items-center relative overflow-hidden min-h-[300px]">
+                                    <div className="w-full max-w-xs bg-card rounded-lg border border-border overflow-hidden text-left">
                                         <div className="p-3.5 space-y-1.5">
                                             {title && (
-                                                <h4 className="text-xs font-bold text-foreground leading-tight">
+                                                <h4 className="text-xs font-semibold text-foreground leading-tight">
                                                     {title}
                                                 </h4>
                                             )}
-                                            <p className="text-xs text-foreground/90 whitespace-pre-wrap leading-relaxed">
+                                            <p className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">
                                                 {body || t("bodyPlaceholder")}
                                             </p>
                                             {footer && (
-                                                <p className="text-[10px] text-muted-foreground pt-1 border-t border-border/20">
+                                                <p className="text-[11px] text-muted-foreground pt-1 border-t border-border">
                                                     {footer}
                                                 </p>
                                             )}
-                                            <div className="text-[9px] text-muted-foreground text-right mt-1">
-                                                12:00 PM ✓✓
+                                            <div className="text-[10px] font-mono tnum text-muted-foreground text-right mt-1">
+                                                12:00
                                             </div>
                                         </div>
 
                                         {/* Buttons attached at bottom */}
                                         {buttons.length > 0 && (
-                                            <div className="border-t border-border/30 divide-y divide-border/30 bg-muted/10">
+                                            <div className="border-t border-border divide-y divide-border bg-card">
                                                 {buttons.map((btn) => (
                                                     <div
                                                         key={btn.id}
-                                                        className="py-2 px-3 text-center text-xs font-medium text-primary hover:bg-primary/5 cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                                                        className="py-2 px-3 text-center text-xs font-medium text-foreground hover:bg-muted cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                                                     >
                                                         {btn.type === "cta_url" && <ExternalLink className="h-3.5 w-3.5" />}
                                                         {btn.type === "cta_call" && <PhoneCall className="h-3.5 w-3.5" />}
@@ -632,7 +626,7 @@ export function InteractiveMessageDialog({
                                 <Button
                                     onClick={handleSendCustom}
                                     disabled={submittingCustom}
-                                    className="w-full mt-4 font-semibold text-xs gap-2"
+                                    className="w-full mt-4 h-11 sm:h-9 font-medium text-xs gap-2 shadow-none"
                                 >
                                     {submittingCustom ? (
                                         <>

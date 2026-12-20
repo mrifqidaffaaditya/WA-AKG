@@ -1,7 +1,7 @@
 "use client";
 
 import { useSession } from "./session-provider";
-import { Bot, QrCode } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -12,34 +12,36 @@ export function SessionGuard({ children }: { children: ReactNode }) {
     const t = useTranslations("sessions.guard");
 
     if (loading) {
-        return <div className="flex h-full items-center justify-center p-8">{t("loading")}</div>;
+        return (
+            <div className="flex h-full items-center justify-center gap-2 p-8 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                {t("loading")}
+            </div>
+        );
     }
 
     if (!sessionId) {
         return (
-            <div className="flex h-full flex-col items-center justify-center space-y-6 text-center p-8">
-                <div className="rounded-full bg-green-100 p-6">
-                    <QrCode className="h-12 w-12 text-green-600" />
-                </div>
-                <div className="space-y-2 max-w-md">
-                    <h2 className="text-2xl font-bold tracking-tight">{t("noActiveTitle")}</h2>
-                    <p className="text-gray-500">
-                        {t("noActiveDescription")}
-                    </p>
-                </div>
+            <div className="flex h-full flex-col items-center justify-center p-6 text-center">
+                <div className="w-full max-w-md rounded-lg border border-border bg-card p-6">
+                    <span className="mb-3 flex justify-center" aria-hidden="true">
+                        <span className="led led-idle" />
+                    </span>
+                    <h2 className="text-base font-semibold text-foreground">{t("noActiveTitle")}</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">{t("noActiveDescription")}</p>
 
-                {sessions.length === 0 && (
-                    <div className="flex flex-col gap-2">
-                        <p className="text-sm text-gray-500">{t("noSessionsYet")}</p>
-                        <Link href="/dashboard/sessions">
-                            <Button variant="outline">{t("createSession")}</Button>
-                        </Link>
-                    </div>
-                )}
+                    {sessions.length === 0 && (
+                        <div className="mt-4 flex flex-col items-center gap-2">
+                            <p className="text-xs text-muted-foreground">{t("noSessionsYet")}</p>
+                            <Button asChild variant="outline" className="h-11 rounded-md shadow-none sm:h-9">
+                                <Link href="/dashboard/sessions">{t("createSession")}</Link>
+                            </Button>
+                        </div>
+                    )}
+                </div>
             </div>
         );
     }
 
     return <>{children}</>;
 }
-

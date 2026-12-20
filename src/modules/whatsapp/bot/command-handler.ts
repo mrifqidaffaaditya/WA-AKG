@@ -235,8 +235,8 @@ export async function handleBotCommand(
                     // Resize/Compress Logic
                     if (isImage) {
                         try {
-                            // Use limitInputPixels: false to handle large images
-                            buffer = await sharp(buffer, { limitInputPixels: false })
+                            // Keep sharp's default pixel limit on: remote senders can send decompression bombs
+                            buffer = await sharp(buffer)
                                 .resize(512, 512, { // Resize to standard 512x512 sticker size directly
                                     fit: 'inside',
                                     withoutEnlargement: true

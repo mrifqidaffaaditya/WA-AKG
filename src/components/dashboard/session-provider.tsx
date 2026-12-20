@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, ReactNode } from "react
 import { getCookie, setCookie } from "@/lib/client-cookie";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useSocket } from "@/components/chat/socket-context";
 
 interface Session {
     id: string;
@@ -27,6 +28,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const [sessionId, setSessionIdState] = useState<string>("");
     const [loading, setLoading] = useState(true);
     const router = useRouter();
+    const { socket, connected, joinSession } = useSocket();
 
     const fetchSessions = async () => {
         try {
@@ -63,6 +65,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         fetchSessions();
     }, []);
+
+    // Live status for the navbar selector: join each session room and update the
+    // list when the server emits connection.update.
+    useEffect(() => {
+        if (!connected) return;
+        sessions.forEach(s => joinSession(s.sessionId));
+    }, [connected, sessions, joinSession]);
+
+    useEffect(() => {
+        if (!socket) return;
+        const onUpdate = (data: { sessionId: string; status: string }) => {
+            setSessions(prev =>
+                prev.map(s => (s.sessionId === data.sessionId ? { ...s, status: data.status } : s))
+            );
+        };
+        socket.on("connection.update", onUpdate);
+        return () => {
+            socket.off("connection.update", onUpdate);
+        };
+    }, [socket]);
 
     const setSessionId = (id: string) => {
         setSessionIdState(id);

@@ -13,6 +13,7 @@ const nextConfig: NextConfig = {
     "jimp",
     "pino",
     "qrcode-terminal",
+    "systeminformation",
   ],
   turbopack: {
     root: path.resolve(__dirname),

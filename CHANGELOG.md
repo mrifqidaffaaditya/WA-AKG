@@ -1,3 +1,110 @@
+## [v1.8.0-beta.4] - 2026-12-20
+
+WA-AKG v1.8.0-beta.4 adds a real dashboard preview to the landing page and tightens SEO for indexed deployments.
+
+### Added
+- Landing page dashboard preview (`public/preview-dashboard.png`, 1600×1000) replacing the placeholder frame, with descriptive alt text and responsive sizing.
+- Open Graph / Twitter card image (`public/og-image.png`, 1200×630) for link previews.
+- JSON-LD structured data (`WebSite` + `SoftwareApplication`) on the landing page when indexing is enabled.
+- Canonical URLs on the landing page, API docs, privacy and terms pages.
+
+### Changed
+- `robots.txt`: with `NEXT_PUBLIC_ALLOW_INDEXING=true` it allows public pages, disallows `/dashboard/`, `/api/`, `/auth/` and `/swagger/`, and points to the sitemap; otherwise it disallows everything.
+- Sitemap includes `/swagger` and raises `/docs` priority.
+- Open Graph and Twitter metadata now carry the share image site-wide.
+
+---
+
+## [v1.8.0-beta.3] - 2026-12-20
+
+WA-AKG v1.8.0-beta.3 is a security beta that fixes the remaining open advisories: broadcast upload path traversal, local file read through `mediaUrl`, collaborator session takeover, session id namespace collision, credential leaks to shared users, and inbound media resource exhaustion.
+
+### Security
+- **Broadcast upload path traversal (GHSA-3gfq-xxh9-qpq7, critical)**: upload filenames use a sanitized session slug and a strict extension allowlist, writes are confined to `data/media`, and `canAccessSession` runs before any file write.
+- **Broadcast `mediaUrl` local file read (GHSA-m92j-qm65-r9rv, high)**: only `/api/media/` paths and `http(s)` URLs are accepted; a `mediaUrl` that cannot be materialized into a buffer is rejected with `400` instead of being passed to Baileys.
+- **Shared collaborators on session management (GHSA-jcc6-xhpc-cmqc, high)**: `PATCH`/`DELETE /api/sessions/{sessionId}/settings` and `POST /api/sessions/{sessionId}/{action}` now require `isSessionOwner`.
+- **Session id namespace collision (GHSA-c7xh-4972-89pv, high)**: custom session ids must be 3-64 character slugs and are rejected when they collide with an existing `Session.id` or `Session.sessionId`; access management resolves sessions within the caller's own rows.
+- **Owner credentials leaked to shared users (GHSA-34jc-f6xq-5p4q, GHSA-6wx5-hpm3-47jx)**: session detail strips `webhooks[].secret`, `botConfig.removeBgApiKey` and `qr` for non-owners; the webhook list returns `secret` only to its creator or an admin.
+- **Inbound media exhaustion (GHSA-qcm2-xwhj-q943, high)**: inbound media above 50 MB is skipped before/after download, and `#sticker` no longer disables sharp's pixel limit.
+
+### Changed
+- Version bumped to 1.8.0-beta.3 across `package.json`, `package-lock.json`, OpenAPI info and README badge.
+
+---
+
+## [v1.8.0-beta.2] - 2026-12-20
+
+WA-AKG v1.8.0-beta.2 is a security beta that closes a cross-tenant broadcast template access issue (GHSA-hq2w-84rj-6x23).
+
+### Security
+- **Broadcast templates IDOR (GHSA-hq2w-84rj-6x23, high)**: `GET`/`PUT`/`DELETE /api/messages/{sessionId}/broadcast/templates/{templateId}` and `DELETE /api/messages/{sessionId}/broadcast/templates?id=` now look up the template inside the caller's scope (templates of that session, the caller's own templates, or global ones) instead of by bare template id. Foreign templates return `404` instead of being readable, overwritable or deletable.
+- Global templates (no `userId`/`sessionId`) stay readable by everyone but can only be modified or deleted by `SUPERADMIN`.
+
+### Changed
+- Version bumped to 1.8.0-beta.2 across `package.json`, `package-lock.json`, OpenAPI info and README badge.
+
+---
+
+## [v1.8.0-beta.1] - 2026-12-16
+
+WA-AKG v1.8.0-beta.1 is a beta release that rebuilds the entire interface on a new global design direction, adds server-side search, filters, sorting and pagination across the app, and fixes several mobile and realtime issues.
+
+### Added
+- **Global design direction (`DESIGN.md`)**: "operator console" identity with graphite neutrals, one Signal Green accent, hairline surfaces, square LED status indicators, Geist Sans/Mono typography, and dial ENERGY 2 / RHYTHM 2 / MOTION 1.
+- **Theme toggle** with dark mode as the default and a full light-mode equivalent, including an anti-flash script in the root layout.
+- **Server-side search, filters, sort and pagination** on sessions, session access, chat list, contacts, inbox, groups, labels, users, notifications, autoreply, scheduler, media, webhook logs, API docs and broadcast (history, templates and recipients).
+  - List APIs accept `q`, filter fields, `sort`/`order`, `page`/`limit` and return additive `total` / `hasMore` metadata while keeping the existing `data` response shape.
+  - Shared list helpers in `search-filter.tsx`: debounced search (250 ms), filter chips, reset, pagination, and separate empty vs filtered-empty states.
+- **Mobile session selector**: below 640 px the navbar selector opens a bottom sheet with search by name or session ID instead of a popper that fought touch scrolling.
+- **Database indexes (14)** for frequently filtered/searched columns: `Session(userId, createdAt)`, `Session(status)`, `Contact(sessionId, name)`, `Group(sessionId, subject)`, `AutoReply(sessionId, keyword)`, `ScheduledMessage(sessionId, status)`, `ScheduledMessage(sessionId, sendAt)`, `Label(sessionId, createdAt)`, `Notification(userId, createdAt)`, `Notification(userId, read)`, `WebhookLog(webhookId, status)`, `BroadcastLog(sessionId, status)`, `BroadcastRecipient(broadcastLogId, status)`, `BroadcastTemplate(sessionId, createdAt)`.
+- New i18n keys for the redesigned pages and list toolbars in `en`, `id` and `pt-BR`.
+
+### Changed
+- **Design tokens (`globals.css`)**: new light/dark palettes, 8 px radius base, new `led`, `led-live`, `led-warn`, `led-error`, `led-idle`, `tnum` utilities; glassmorphism, gradient text, float and pulse-glow utilities removed.
+- **Dashboard shell**: flat 240 px sidebar (64 px collapsed), 56 px solid topbar, flat mobile sheet navigation, ambient background blobs removed.
+- **All pages redesigned**: landing, login, register, all 24 dashboard pages, docs, terms, privacy, not-found, error and global-error, swagger wrapper. Cards are hairline surfaces, shadows only on overlays, icon-only buttons labelled for accessibility, tap targets 44 px on mobile, tables collapse into compact rows.
+- **Chat**: flat message bubbles with hairline borders, solid input bar, keyboard-aware layout via `interactiveWidget: "resizes-content"` and the `--app-vvh` visual-viewport variable, and `body` uses `min-h-dvh`.
+- **Label chats API**: removed per-label N+1 queries in favour of one contact lookup.
+- Version bumped to 1.8.0-beta.1 across `package.json`, `package-lock.json`, OpenAPI info and README badge.
+
+### Fixed
+- **Mobile chat keyboard gap**: the space between keyboard and composer is gone on Android Chrome and iOS Safari.
+- **Chat auto-scroll on mobile typing**: focusing or typing in the composer, opening the keyboard and growing the textarea now keep the newest message pinned to the bottom; only an intentional upward scroll detaches auto-scroll, and the textarea height resets after sending.
+- **Session realtime updates**: clients now join socket rooms after the session list loads (and re-join after reconnect) so `connection.update` status and QR changes arrive live; the navbar session selector also reflects live status.
+- Mobile session selector no longer jumps the viewport while scrolling.
+
+### Performance
+- Server-side pagination and count queries replace loading entire lists into the browser for the sessions, contacts, groups, labels, users, notifications, autoreply, scheduler, chat list, media, webhook log, broadcast history and API docs lists.
+- Composite Prisma indexes added for the new filter and sort paths (see Added).
+
+---
+
+## [v1.7.2-beta.1] - 2026-12-15
+
+WA-AKG v1.7.2-beta.1 is a beta release that introduces **WhatsApp sound stickers** (stickers with sound) and a dashboard-wide UI/UX refresh focused on mobile usability, especially in the live chat panel.
+
+### Added
+- **Sound Stickers (Audio Stickers)**: create and send WhatsApp stickers with audio attached.
+  - New module `src/modules/whatsapp/sound-sticker/`: `webp.ts` (WebP RIFF chunk + WhatsApp EXIF `0x5741` metadata with `sound-sha256`), `codec.ts` (runtime `Message.encode/decode` hook for protobuf field `134` `audioStickerMessage` → `FutureProofMessage.message` → `stickerMessage` + `AudioMessage`, keeping `node_modules` untouched), `media.ts` (ffmpeg + sharp pipeline: 512×512 WebP, animated for video, Ogg/Opus 48 kHz mono, ≤950 KB per part, default 10 s), `sender.ts`, and `index.ts`.
+  - New endpoint `POST /api/messages/[sessionId]/[jid]/audio-sticker` (multipart visual + optional audio; accepts using the video's own audio track) with session access checks and sent-webhook triggers.
+  - Incoming sound stickers are unwrapped in `src/lib/webhook.ts` and `src/modules/whatsapp/store/index.ts`; the audio is downloaded and stored alongside the sticker (`<session>-<messageId>-audio.ogg`) with content metadata `{ soundSticker: true, audioUrl }`.
+  - Chat list and chat window render a `🔊 Sound sticker` preview with a play/pause audio control; sticker JSON metadata is never shown as message text.
+  - Sticker dashboard gains a **Plain / Sound** mode toggle, visual + audio upload, "use the video's own audio" option, and preview.
+  - Translations added for `en`, `id`, and `pt-BR`.
+
+### Changed
+- **Dashboard UI/UX & Mobile Layout**:
+  - Live chat is now full-bleed and viewport-stable (`100dvh`, `min-h-0`, negative-margin shell) so no double gaps remain between panels on mobile or desktop.
+  - Chat panels are responsive (`w-full` on mobile, `md:w-80 lg:w-[340px]` sidebar), list/header/composer spacing tightened.
+  - Card component padding, dashboard page paddings, navbar, and mobile navigation updated for smaller screens (larger touch targets, `w-[86vw]` slide-over sheet).
+  - Hardcoded `slate-`/`gray-`/`bg-white` colors replaced with theme tokens so dark mode stays consistent.
+  - New global utilities: `.styled-scrollbar`, `.no-scrollbar`, `.pb-safe`, `.pt-safe`, reduced-motion handling, and `overflow-x: clip` guard.
+
+### Fixed
+- Sound sticker codec round-trip with audio payloads larger than 127 bytes (wire framing verified by the new functional test in `lab/test-sound-sticker.ts`).
+
+---
+
 ## [v1.7.1-hotfix.1] - 2026-12-01
 
 Hotfix for WhatsApp sessions that stopped connecting after WhatsApp Web raised the minimum accepted client version. Affected instances were closed during the Noise handshake with `405 Connection Failure` (occasionally `428`), retried three times, and auto-stopped before any QR code was emitted.

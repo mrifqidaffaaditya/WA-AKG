@@ -16,11 +16,15 @@ export async function GET(
 
         const { sessionId } = await params;
         const { searchParams } = new URL(req.url);
-        const page = parseInt(searchParams.get("page") || "1");
+        const pageRaw = parseInt(searchParams.get("page") || "1", 10);
+        const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
         const limitParam = searchParams.get("limit") || "10";
         const isAll = limitParam === "all";
-        const limit = isAll ? 0 : parseInt(limitParam) || 10;
-        const search = searchParams.get("search") || "";
+        const limitRaw = parseInt(limitParam, 10);
+        const limit = isAll ? 0 : Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 100) : 10;
+        const search = (searchParams.get("q") ?? searchParams.get("search") ?? "").trim();
+        const sortParam = searchParams.get("sort") || "name";
+        const order = searchParams.get("order") === "desc" ? "desc" : "asc";
 
         // Check if user can access this session
         const canAccess = await canAccessSession(user.id, user.role, sessionId);
@@ -52,11 +56,25 @@ export async function GET(
             ];
         }
 
+        const orderBy: any = (() => {
+            switch (sortParam) {
+                case "jid":
+                    return { jid: order };
+                case "createdAt":
+                    return { createdAt: order };
+                case "updatedAt":
+                    return { updatedAt: order };
+                case "name":
+                default:
+                    return { name: order };
+            }
+        })();
+
         const [contacts, total] = await Promise.all([
             prisma.contact.findMany({
                 where,
                 ...(isAll ? {} : { skip: (page - 1) * limit, take: limit }),
-                orderBy: { name: 'asc' },
+                orderBy,
                 include: {
                     _count: {
                         select: { messages: true }
@@ -66,6 +84,8 @@ export async function GET(
             prisma.contact.count({ where })
         ]);
 
+        const totalPages = isAll ? 1 : Math.ceil(total / limit);
+
         return NextResponse.json({
             status: true,
             message: "Contacts retrieved successfully",
@@ -74,7 +94,8 @@ export async function GET(
                 total,
                 page: isAll ? 1 : page,
                 limit: isAll ? total : limit,
-                totalPages: isAll ? 1 : Math.ceil(total / limit)
+                totalPages,
+                hasMore: isAll ? false : page * limit < total
             }
         });
     } catch (error) {

@@ -84,36 +84,53 @@ export async function GET(
             select: { id: true }
         });
 
-        // Get all chatLabels for this label with contact info
-        const chatLabels = await prisma.chatLabel.findMany({
-            where: { labelId },
-            orderBy: { createdAt: "desc" }
-        });
+        // Get chatLabels for this label with contact info
+        const pageRaw = parseInt(searchParams.get("page") || "1", 10);
+        const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+        const limitParam = searchParams.get("limit");
+        const isAll = !limitParam || limitParam === "all";
+        const limitRaw = parseInt(limitParam || "", 10);
+        const limit = isAll ? 0 : Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 100) : 25;
 
-        // Enrich with contact names if available
-        const enriched = await Promise.all(
-            chatLabels.map(async (cl) => {
-                let contactName: string | undefined;
-                if (dbSession) {
-                    const contact = await prisma.contact.findFirst({
-                        where: {
-                            sessionId: dbSession.id,
-                            jid: cl.chatJid
-                        },
-                        select: { name: true, notify: true }
-                    });
-                    contactName = contact?.name || contact?.notify || undefined;
-                }
-                return {
-                    id: cl.id,
-                    chatJid: cl.chatJid,
-                    labelId: cl.labelId,
-                    contactName
-                };
+        const [chatLabels, total] = await Promise.all([
+            prisma.chatLabel.findMany({
+                where: { labelId },
+                orderBy: { createdAt: "desc" },
+                ...(isAll ? {} : { skip: (page - 1) * limit, take: limit })
+            }),
+            prisma.chatLabel.count({ where: { labelId } })
+        ]);
+
+        // Enrich with contact names in a single query instead of one per chat.
+        const contacts = dbSession && chatLabels.length > 0
+            ? await prisma.contact.findMany({
+                where: {
+                    sessionId: dbSession.id,
+                    jid: { in: chatLabels.map((cl) => cl.chatJid) }
+                },
+                select: { jid: true, name: true, notify: true }
             })
-        );
+            : [];
+        const contactByJid = new Map(contacts.map((contact) => [contact.jid, contact.name || contact.notify || undefined]));
 
-        return NextResponse.json({ status: true, data: enriched });
+        const enriched = chatLabels.map((cl) => ({
+            id: cl.id,
+            chatJid: cl.chatJid,
+            labelId: cl.labelId,
+            contactName: contactByJid.get(cl.chatJid)
+        }));
+
+        return NextResponse.json({
+            status: true,
+            data: enriched,
+            meta: {
+                total,
+                page: isAll ? 1 : page,
+                limit: isAll ? total : limit,
+                totalPages: isAll ? 1 : Math.ceil(total / limit),
+                hasMore: isAll ? false : page * limit < total
+            }
+        });
 
     } catch (error) {
         console.error("Get label chats error:", error);

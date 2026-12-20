@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { NextResponse, NextRequest } from "next/server";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
 
@@ -20,12 +21,24 @@ export async function GET(
         }
 
         const { searchParams } = new URL(request.url);
-        const limit = Math.min(parseInt(searchParams.get("limit") || "20"), 50);
-        const offset = parseInt(searchParams.get("offset") || "0");
+        const limit = Math.min(parseInt(searchParams.get("limit") || "20") || 20, 50);
+        const offset = Math.max(parseInt(searchParams.get("offset") || "0") || 0, 0);
+        const q = searchParams.get("q")?.trim();
+        const status = searchParams.get("status")?.trim();
+        const type = searchParams.get("type")?.trim();
+
+        const where: Prisma.BroadcastLogWhereInput = { sessionId };
+        if (q) where.message = { contains: q };
+        if (type) where.type = type;
+        if (status === "failed") {
+            where.failed = { gt: 0 };
+        } else if (status && ["running", "completed", "cancelled"].includes(status)) {
+            where.status = status;
+        }
 
         const [logs, total] = await Promise.all([
             prisma.broadcastLog.findMany({
-                where: { sessionId },
+                where,
                 orderBy: { startedAt: "desc" },
                 take: limit,
                 skip: offset,
@@ -33,7 +46,7 @@ export async function GET(
                     _count: { select: { recipients: true } }
                 }
             }),
-            prisma.broadcastLog.count({ where: { sessionId } })
+            prisma.broadcastLog.count({ where })
         ]);
 
         return NextResponse.json({
@@ -41,7 +54,8 @@ export async function GET(
             data: logs,
             total,
             limit,
-            offset
+            offset,
+            hasMore: offset + logs.length < total
         });
     } catch (e) {
         console.error("Broadcast history error:", e);
