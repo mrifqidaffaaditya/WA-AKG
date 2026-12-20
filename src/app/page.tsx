@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { Github } from "lucide-react";
+import { Code } from "lucide-react";
 import fs from "fs";
 import path from "path";
 
@@ -203,7 +203,7 @@ export default function Home() {
               className="inline-flex h-11 items-center gap-2 rounded-md px-3 text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground"
               aria-label="WA-AKG on GitHub"
             >
-              <Github className="size-4" aria-hidden="true" />
+              <Code className="size-4" aria-hidden="true" />
               GitHub
             </Link>
           </nav>
