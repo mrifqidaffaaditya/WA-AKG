@@ -259,3 +259,32 @@
     padding-top: env(safe-area-inset-top);
   }
 }
+
+@layer components {
+  /* API docs page: typography lives here so the generated HTML stays small. */
+  .docs-content h1 { @apply mt-8 text-xl font-semibold first:mt-0; }
+  .docs-content h2 { @apply mt-10 scroll-mt-24 border-b border-border pb-2 text-base font-semibold first:mt-0; }
+  .docs-content h3 { @apply mt-6 scroll-mt-24 text-sm font-semibold; }
+  .docs-content h4 { @apply mt-4 text-sm font-medium; }
+  .docs-content p { @apply mt-3 leading-7; }
+  .docs-content ul { @apply mt-3 list-disc space-y-1.5 pl-5; }
+  .docs-content ol { @apply mt-3 list-decimal space-y-1.5 pl-5; }
+  .docs-content li { @apply leading-7; }
+  .docs-content a { @apply text-primary underline underline-offset-4 hover:text-primary/80; }
+  .docs-content strong { @apply font-medium; }
+  .docs-content blockquote { @apply mt-4 border-l-2 border-border pl-4 text-muted-foreground; }
+  .docs-content hr { @apply my-8 border-border; }
+  .docs-content table { @apply min-w-full divide-y divide-border text-sm; }
+  .docs-content thead { @apply bg-muted/50; }
+  .docs-content tr { @apply border-t border-border; }
+  .docs-content th { @apply px-3 py-2.5 text-left text-xs font-medium text-muted-foreground; }
+  .docs-content td { @apply whitespace-normal break-words px-3 py-2.5 align-top text-sm text-foreground; }
+  .docs-content :not(pre) > code { @apply rounded-sm border border-border bg-muted px-1 py-0.5 font-mono text-[13px] break-all; }
+  .docs-content .docs-table-wrap { @apply my-6 overflow-x-auto rounded-lg border border-border; }
+  .docs-content [data-code-block] { @apply my-6 overflow-hidden rounded-lg border border-border bg-card; }
+  .docs-content .docs-code-head { @apply flex items-center justify-between border-b border-border bg-muted/50 px-3 py-1.5; }
+  .docs-content .docs-lang { @apply font-mono text-xs text-muted-foreground; }
+  .docs-content .docs-copy { @apply inline-flex min-h-9 items-center rounded-sm px-2 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-background hover:text-foreground; }
+  .docs-content pre { @apply overflow-x-auto p-4 text-xs leading-6 text-foreground; }
+  .docs-content pre code { @apply font-mono; }
+}

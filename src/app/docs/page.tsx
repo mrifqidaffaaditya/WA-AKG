@@ -1,7 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import Link from 'next/link';
-import { DocsClient } from './docs-client';
+import { DocsNav, type TocSection } from './docs-nav';
+import { renderDocsHtml } from './render-markdown';
+import { CopyEnhancer } from './copy-enhancer';
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://wa-akg.app';
 
@@ -26,19 +28,25 @@ export const metadata = {
     },
 };
 
-// Interface for Nested TOC
-export interface TocItem {
-    text: string;
-    id: string;
+function buildToc(content: string): TocSection[] {
+    const toc: TocSection[] = [];
+    let currentSection: TocSection | null = null;
+
+    content.split('\n').forEach(line => {
+        if (line.startsWith('## ')) {
+            const text = line.replace(/^## /, '').trim();
+            if (currentSection) toc.push(currentSection);
+            currentSection = { title: text, id: text.toLowerCase().replace(/[^\w]+/g, '-'), items: [] };
+        } else if (line.startsWith('### ') && currentSection) {
+            const text = line.replace(/^### /, '').trim();
+            currentSection.items.push({ text, id: text.toLowerCase().replace(/[^\w]+/g, '-') });
+        }
+    });
+    if (currentSection) toc.push(currentSection);
+    return toc;
 }
 
-export interface TocSection {
-    title: string;
-    id: string;
-    items: TocItem[];
-}
-
-export default async function PublicDocsPage() {
+function loadDocs() {
     const filePath = path.join(process.cwd(), 'docs', 'API_DOCUMENTATION.md');
     const packagePath = path.join(process.cwd(), 'package.json');
     let content = '';
@@ -46,47 +54,18 @@ export default async function PublicDocsPage() {
 
     try {
         content = fs.readFileSync(filePath, 'utf8');
-        // Strip extraneous backslash escapes used for markdown brackets
         content = content.replace(/\\(\[)/g, '$1').replace(/\\(])/g, '$1');
-        const packageJson = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
-        version = `v${packageJson.version}`;
+        version = `v${JSON.parse(fs.readFileSync(packagePath, 'utf8')).version}`;
     } catch (err) {
         content = '# Error\n\nCould not load documentation file.';
         console.error("Error loading docs:", err);
     }
 
-    // Nested TOC Generation
-    const toc: TocSection[] = [];
-    let currentSection: TocSection | null = null;
+    return { version, toc: buildToc(content), html: renderDocsHtml(content) };
+}
 
-    content.split('\n').forEach(line => {
-        if (line.startsWith('## ')) {
-            // H2 - New Section
-            const text = line.replace(/^## /, '').trim();
-            const id = text.toLowerCase().replace(/[^\w]+/g, '-');
-
-            // If we have a current section, push it to toc
-            if (currentSection) {
-                toc.push(currentSection);
-            }
-
-            currentSection = {
-                title: text,
-                id: id,
-                items: []
-            };
-        } else if (line.startsWith('### ') && currentSection) {
-            // H3 - Item in current section
-            const text = line.replace(/^### /, '').trim();
-            const id = text.toLowerCase().replace(/[^\w]+/g, '-');
-            currentSection.items.push({ text, id });
-        }
-    });
-
-    // Push the last section if exists
-    if (currentSection) {
-        toc.push(currentSection);
-    }
+export default async function PublicDocsPage() {
+    const { version, toc, html } = loadDocs();
 
     return (
         <div className="flex min-h-screen flex-col bg-background">
@@ -120,7 +99,28 @@ export default async function PublicDocsPage() {
                 </div>
             </header>
 
-            <DocsClient content={content} toc={toc} />
+            <div className="relative mx-auto flex w-full max-w-7xl flex-1 items-start px-4 sm:px-6 lg:px-8">
+                <DocsNav toc={toc} />
+
+                <main className="min-w-0 flex-1 overflow-x-hidden py-6 lg:py-8 lg:pl-12">
+                    <div className="mb-8 flex items-start gap-2 rounded-md border border-border bg-muted/40 p-3">
+                        <span className="led led-idle mt-2" aria-hidden="true" />
+                        <p className="text-sm leading-6 text-muted-foreground">
+                            For the most up-to-date API reference and interactive testing, check the <Link href="/swagger" className="font-medium text-primary underline underline-offset-4 hover:text-primary/80">Swagger UI</Link> or the <Link href="/dashboard/api-docs" className="font-medium text-primary underline underline-offset-4 hover:text-primary/80">Dashboard API Docs</Link>.
+                        </p>
+                    </div>
+
+                    <article
+                        className="docs-content max-w-[68ch] break-words text-sm leading-7 text-foreground"
+                        dangerouslySetInnerHTML={{ __html: html }}
+                    />
+                    <CopyEnhancer />
+
+                    <footer className="mt-16 border-t border-border pt-6 text-xs text-muted-foreground">
+                        <p>© {new Date().getFullYear()} WA-AKG. Released under MIT.</p>
+                    </footer>
+                </main>
+            </div>
         </div>
     );
 }
