@@ -1,6 +1,6 @@
 import { NextResponse, NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { getAuthenticatedUser, canAccessSession, isAdmin } from "@/lib/api-auth";
 
 export async function PUT(
     request: NextRequest,
@@ -36,12 +36,16 @@ export async function PUT(
             return NextResponse.json({ status: false, message: "Session not found", error: "Session not found" }, { status: 404 });
         }
 
-        // Verify ownership and session context
+        // Verify ownership and session context. H-01: non-admins only match
+        // their own webhooks; the broad session match let any collaborator
+        // read/modify/delete the owner's webhooks.
         const existing = await prisma.webhook.findFirst({
             where: {
                 id,
                 OR: [
-                    { sessionId: session.id },
+                    isAdmin(user.role)
+                        ? { sessionId: session.id }
+                        : { sessionId: session.id, userId: user.id },
                     { sessionId: null, userId: user.id }
                 ]
             }
@@ -70,7 +74,14 @@ export async function PUT(
             }
         });
 
-        return NextResponse.json(webhook);
+        // Only the creator (or an admin) may see the HMAC signing secret. The
+        // scoped lookup already limits a successful update to owner/admin;
+        // redact anyway as defense in depth (matches the list route).
+        const responseWebhook = isAdmin(user.role) || webhook.userId === user.id
+            ? webhook
+            : (({ secret, ...rest }: any) => rest)(webhook);
+
+        return NextResponse.json(responseWebhook);
     } catch (error) {
         console.error("Update webhook error:", error);
         return NextResponse.json({ status: false, message: "Failed to update webhook", error: "Failed to update webhook" }, { status: 500 });
@@ -112,7 +123,9 @@ export async function DELETE(
             where: {
                 id,
                 OR: [
-                    { sessionId: session.id },
+                    isAdmin(user.role)
+                        ? { sessionId: session.id }
+                        : { sessionId: session.id, userId: user.id },
                     { sessionId: null, userId: user.id }
                 ]
             }

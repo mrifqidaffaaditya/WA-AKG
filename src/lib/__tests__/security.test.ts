@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isPrivateOrReservedIp, validateSafeUrl, materializeSafeMediaPayload } from "../security";
+import dns from "dns";
+import { isPrivateOrReservedIp, validateSafeUrl, materializeSafeMediaPayload, createPinnedLookup } from "../security";
 
 test("isPrivateOrReservedIp correctly identifies unsafe IPs", () => {
     // Unsafe IPv4
@@ -124,4 +125,103 @@ test("materializeSafeMediaPayload blocks local file access", async () => {
         /SSRF Prevention|Malformed URL|Failed to process image media/,
         "Must reject local file path in album items"
     );
+});
+
+test("createPinnedLookup returns the validated IP and performs no DNS lookup", async () => {
+    const pinnedIps = ["93.184.216.34"];
+    const lookup = createPinnedLookup(pinnedIps);
+
+    let dnsLookups = 0;
+    const originalLookup = dns.lookup;
+    (dns as any).lookup = (...args: any[]) => {
+        dnsLookups += 1;
+        args[args.length - 1](new Error("pinned lookup must not call dns.lookup"));
+    };
+
+    try {
+        // all:false -> single (address, family)
+        const single = await new Promise<{ address: string; family: number }>((resolve, reject) => {
+            lookup("attacker.example", { all: false, family: 0 }, (err: Error | null, address: string, family: number) => {
+                if (err) reject(err);
+                else resolve({ address, family });
+            });
+        });
+        assert.equal(single.address, "93.184.216.34");
+        assert.equal(single.family, 4);
+
+        // all:true -> array of {address, family}
+        const all = await new Promise<{ address: string; family: number }[]>((resolve, reject) => {
+            lookup("attacker.example", { all: true }, (err: Error | null, addresses: { address: string; family: number }[]) => {
+                if (err) reject(err);
+                else resolve(addresses);
+            });
+        });
+        assert.deepEqual(all, [{ address: "93.184.216.34", family: 4 }]);
+
+        // The pin is returned for any requested hostname: the connector must not re-resolve DNS.
+        const otherHost = await new Promise<string>((resolve, reject) => {
+            lookup("rebind.attacker.test", { all: false }, (err: Error | null, address: string) => {
+                if (err) reject(err);
+                else resolve(address);
+            });
+        });
+        assert.equal(otherHost, "93.184.216.34");
+
+        assert.equal(dnsLookups, 0, "pinned connector lookup must not invoke dns.lookup");
+    } finally {
+        (dns as any).lookup = originalLookup;
+    }
+});
+
+test("SSRF DNS rebinding: validated public IP is pinned and a later private resolution is never used", async () => {
+    const publicIp = "93.184.216.34";
+    const rebindIp = "169.254.169.254"; // link-local cloud metadata
+
+    const originalPromisesLookup = dns.promises.lookup;
+    const originalCallbackLookup = dns.lookup;
+
+    try {
+        // Stateful authoritative DNS: first query (validation) returns the public IP; any later
+        // query (the fetch-time re-resolution after a short TTL / rebind) returns the metadata IP.
+        let queries = 0;
+        (dns.promises as any).lookup = async (_hostname: string, options?: any) => {
+            queries += 1;
+            const address = queries === 1 ? publicIp : rebindIp;
+            return options && options.all ? [{ address, family: 4 }] : { address, family: 4 };
+        };
+
+        // Tripwire for the connector path: a fresh callback-style resolution would yield the rebind.
+        let connectorDnsCalls = 0;
+        (dns as any).lookup = (_hostname: string, options: any, callback: any) => {
+            connectorDnsCalls += 1;
+            const cb = typeof options === "function" ? options : callback;
+            process.nextTick(() => cb(null, rebindIp, 4));
+        };
+
+        // 1) Validation resolves and approves the first (public) answer.
+        const val = await validateSafeUrl("https://rebind.example/media.jpg");
+        assert.equal(val.valid, true, val.error);
+        assert.deepEqual(val.resolvedIps, [publicIp]);
+
+        // 2) The attacker DNS has rebinded: a second, fresh resolution now returns a private IP.
+        const secondResolution = await (dns.promises as any).lookup("rebind.example", { all: true });
+        assert.equal(secondResolution[0].address, rebindIp);
+        assert.equal(isPrivateOrReservedIp(rebindIp), true, "rebind target must be a blocked address");
+
+        // 3) The actual connection uses the pinned lookup built from the validated IPs.
+        const pinned = createPinnedLookup(val.resolvedIps ?? []);
+        const connectedAddress = await new Promise<string>((resolve, reject) => {
+            pinned("rebind.example", { all: false }, (err: Error | null, address: string) => {
+                if (err) reject(err);
+                else resolve(address);
+            });
+        });
+
+        assert.equal(connectedAddress, publicIp, "connector must use the validated public IP");
+        assert.notEqual(connectedAddress, rebindIp, "must not connect to the rebinded private/metadata IP");
+        assert.equal(connectorDnsCalls, 0, "pinned connector must not perform a new dns.lookup");
+    } finally {
+        (dns.promises as any).lookup = originalPromisesLookup;
+        (dns as any).lookup = originalCallbackLookup;
+    }
 });

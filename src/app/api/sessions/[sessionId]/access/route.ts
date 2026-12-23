@@ -273,6 +273,14 @@ export async function DELETE(
             where: { id: existing.id }
         });
 
+        // H-12: deactivate (UPDATE, never DELETE) the revoked collaborator's
+        // webhooks for this session so they stop firing. dispatchWebhook also
+        // revalidates current owner/collaborator access as defense in depth.
+        await prisma.webhook.updateMany({
+            where: { sessionId: dbSession.id, userId: targetUserId },
+            data: { isActive: false }
+        });
+
         return NextResponse.json({
             status: true,
             message: "Access revoked successfully",

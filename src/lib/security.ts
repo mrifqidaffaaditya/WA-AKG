@@ -1,4 +1,6 @@
 import dns from "dns";
+import http from "http";
+import https from "https";
 import net from "net";
 import { logger } from "./logger";
 
@@ -164,6 +166,48 @@ const DEFAULT_MAX_BYTES = 16 * 1024 * 1024; // 16 MB
 const DEFAULT_TIMEOUT_MS = 10000; // 10s
 
 /**
+ * Node net/tls-compatible `lookup` that returns ONLY the already-validated IP addresses, so the
+ * actual TCP/TLS connection cannot use a fresh rebinding DNS answer between validation and connect.
+ * The original hostname still drives the HTTP Host header and TLS SNI/certificate verification.
+ */
+export function createPinnedLookup(pinnedIps: string[]) {
+    return (_hostname: string, options: any, callback: any) => {
+        if (typeof options === "function") {
+            callback = options;
+            options = {};
+        }
+        const addresses = pinnedIps.map(address => ({ address, family: net.isIP(address) }));
+        if (options && options.all) {
+            callback(null, addresses);
+        } else {
+            callback(null, addresses[0].address, addresses[0].family);
+        }
+    };
+}
+
+/** Single GET connected only to the validated pinnedIps; the low-level client never auto-follows redirects. */
+// shortcut: pinned via node:https/http lookup because the undici dispatcher/connect.lookup hook is not an installed dependency; covers safeFetchBuffer only and bypasses global fetch proxy/dispatcher config — upgrade to undici Agent({ connect: { lookup } }) passed as fetch dispatcher if undici is added or Node exposes a built-in connector hook.
+function pinnedRequest(
+    url: URL,
+    pinnedIps: string[],
+    signal: AbortSignal
+): Promise<http.IncomingMessage> {
+    return new Promise((resolve, reject) => {
+        const options: https.RequestOptions = {
+            method: "GET",
+            signal,
+            lookup: createPinnedLookup(pinnedIps)
+        };
+        const onResponse = (res: http.IncomingMessage) => resolve(res);
+        const req = url.protocol === "http:"
+            ? http.request(url, options, onResponse)
+            : https.request(url, options, onResponse);
+        req.on("error", reject);
+        req.end();
+    });
+}
+
+/**
  * Safely fetches a remote file with SSRF protection, size limits, and timeout.
  */
 export async function safeFetchBuffer(
@@ -189,13 +233,11 @@ export async function safeFetchBuffer(
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-        let response: Response;
+        let response: http.IncomingMessage;
         try {
-            response = await fetch(val.url.toString(), {
-                method: "GET",
-                signal: controller.signal,
-                redirect: "manual" // Handle redirects manually to validate destination IP at each hop
-            });
+            // Connect only to the validated IPs via the pinned lookup. The low-level client never
+            // auto-follows redirects, so the manual per-hop redirect loop below (redirect:"manual") is preserved.
+            response = await pinnedRequest(val.url, val.resolvedIps ?? [], controller.signal);
         } catch (err: any) {
             clearTimeout(timer);
             throw new Error(`Network fetch failed for '${currentUrl}': ${err.message}`);
@@ -203,51 +245,52 @@ export async function safeFetchBuffer(
             clearTimeout(timer);
         }
 
-        // Handle redirects
-        if (response.status >= 300 && response.status < 400) {
-            const location = response.headers.get("location");
+        // Handle redirects (manual: validate the new Location hop before following)
+        if (response.statusCode >= 300 && response.statusCode < 400) {
+            const location = response.headers.location;
             if (!location) {
-                throw new Error(`Redirect response (${response.status}) missing Location header`);
+                response.destroy();
+                throw new Error(`Redirect response (${response.statusCode}) missing Location header`);
             }
+            response.destroy(); // abandon this hop's unread body before opening the next connection
             // Resolve relative redirect
             currentUrl = new URL(location, val.url).toString();
             continue;
         }
 
-        if (!response.ok) {
-            throw new Error(`Remote server responded with HTTP ${response.status} ${response.statusText}`);
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+            response.destroy();
+            throw new Error(`Remote server responded with HTTP ${response.statusCode} ${response.statusMessage}`);
         }
 
         // Check Content-Length header if present
-        const contentLength = response.headers.get("content-length");
+        const contentLength = response.headers["content-length"];
         if (contentLength && parseInt(contentLength, 10) > maxBytes) {
+            response.destroy();
             throw new Error(`File size (${contentLength} bytes) exceeds the maximum limit of ${maxBytes} bytes`);
         }
 
-        // Stream body with byte counter
-        if (!response.body) {
+        // Stream body with byte counter; the IncomingMessage is itself the readable body stream.
+        if (!response.readable) {
+            response.destroy();
             throw new Error("Empty response body from remote server");
         }
 
-        const reader = response.body.getReader();
-        const chunks: Uint8Array[] = [];
+        const chunks: Buffer[] = [];
         let receivedBytes = 0;
 
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (value) {
-                receivedBytes += value.length;
-                if (receivedBytes > maxBytes) {
-                    reader.cancel();
-                    throw new Error(`Download exceeded maximum permitted size of ${maxBytes} bytes`);
-                }
-                chunks.push(value);
+        for await (const chunk of response) {
+            const buf: Buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            receivedBytes += buf.length;
+            if (receivedBytes > maxBytes) {
+                response.destroy();
+                throw new Error(`Download exceeded maximum permitted size of ${maxBytes} bytes`);
             }
+            chunks.push(buf);
         }
 
         const buffer = Buffer.concat(chunks);
-        const contentType = response.headers.get("content-type") || "application/octet-stream";
+        const contentType = response.headers["content-type"] || "application/octet-stream";
         const pathFileName = val.url.pathname.split("/").pop() || "media";
 
         return {

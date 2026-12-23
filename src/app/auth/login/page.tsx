@@ -20,6 +20,7 @@ import { Loader2 } from "lucide-react";
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { LanguageSwitcher } from '@/components/language-switcher';
+import { safeCallbackUrl } from "@/lib/redirect-guard";
 
 type LoginValues = { email: string; password: string };
 
@@ -31,7 +32,7 @@ function LoginForm() {
   }), [t]);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get('callbackUrl') || '/dashboard';
+  const callbackUrl = safeCallbackUrl(searchParams.get('callbackUrl'));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 

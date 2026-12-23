@@ -246,6 +246,23 @@ class AntiSpamManager {
     clearCache(sessionId: string) {
         this.configCache.delete(sessionId);
     }
+
+    /** Drop all in-memory state for a stopped/removed session. Queued waiters are
+     *  resolved so their awaited sends fail fast on the closed socket instead of
+     *  leaving pending promises + retained queue arrays/history Maps forever. */
+    clearSession(sessionId: string) {
+        const queue = this.queues.get(sessionId);
+        if (queue) {
+            while (queue.length > 0) {
+                queue.shift()!.resolve();
+            }
+        }
+        this.queues.delete(sessionId);
+        this.sessionHistory.delete(sessionId);
+        this.configCache.delete(sessionId);
+        this.processing.delete(sessionId);
+        // shortcut: a processQueue loop sleeping in delay may re-add processing=false on exit; one harmless boolean per stopped session, overwritten on restart.
+    }
 }
 
 export const antispam = AntiSpamManager.getInstance();

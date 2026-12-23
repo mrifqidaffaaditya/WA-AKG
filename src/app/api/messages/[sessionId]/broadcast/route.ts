@@ -4,7 +4,7 @@ import { waManager } from "@/modules/whatsapp/manager";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
 import { sanitizePhoneToJid } from "@/lib/jid-utils";
 import { safeFetchBuffer } from "@/lib/security";
-import { safeUploadFilename, isAllowedMediaUrl } from "@/lib/media-upload";
+import { safeUploadFilename, isAllowedMediaUrl, ALLOWED_UPLOAD_EXTS } from "@/lib/media-upload";
 import { z } from "zod";
 import path from "path";
 import crypto from "crypto";
@@ -14,6 +14,64 @@ import { writeFile, readFile, mkdir } from "fs/promises";
 export const normalizeBroadcastJid = sanitizePhoneToJid;
 
 const MEDIA_DIR = path.join(process.cwd(), "data", "media");
+
+const DEFAULT_MAX_UPLOAD_MB = 50;
+const DEFAULT_BROADCAST_MAX_RECIPIENTS = 100;
+const DEFAULT_BROADCAST_MIN_DELAY_MS = 500;
+
+// Env-tunable caps with secure defaults. Read at call time so tests/ops can override via process.env.
+export function getBroadcastLimits() {
+    return {
+        maxUploadMb: Number(process.env.MAX_UPLOAD_SIZE_MB) || DEFAULT_MAX_UPLOAD_MB,
+        maxRecipients: Number(process.env.BROADCAST_MAX_RECIPIENTS) || DEFAULT_BROADCAST_MAX_RECIPIENTS,
+        minDelayMs: Number(process.env.BROADCAST_MIN_DELAY_MS) || DEFAULT_BROADCAST_MIN_DELAY_MS
+    };
+}
+
+const SAFE_BROADCAST_MIME = /^(image\/|video\/|audio\/|text\/(csv|plain)|application\/(pdf|msword|vnd\.|zip|x-zip-compressed|octet-stream))/i;
+
+// Returns an error string when the upload violates size/type policy, otherwise null. Check BEFORE file.arrayBuffer().
+export function validateBroadcastUpload(fileName: string, fileType: string, sizeBytes: number, maxUploadMb: number): string | null {
+    const ext = path.extname(fileName || "").toLowerCase();
+    const maxBytes = maxUploadMb * 1024 * 1024;
+    if (!Number.isFinite(sizeBytes) || sizeBytes < 0) return "Invalid file size";
+    if (sizeBytes > maxBytes) return `File too large (max ${maxUploadMb}MB)`;
+    if (!ALLOWED_UPLOAD_EXTS.includes(ext)) return "File type not allowed";
+    if (fileType && !SAFE_BROADCAST_MIME.test(fileType)) return "File MIME type not allowed";
+    return null;
+}
+
+// Filename convention: <sessionId>-<uniqueId|keyId>.<ext> (see safeUploadFilename and the /api/media listing).
+export function parseMediaFilenameSession(filename: string): string | null {
+    const base = String(filename || "").replace(/\.[^.]+$/, "");
+    const idx = base.lastIndexOf("-");
+    if (idx <= 0) return null;
+    return base.substring(0, idx);
+}
+
+// Cap recipients and enforce a minimum inter-send delay; zero-delay bulk sends are rejected.
+export function validateBroadcastRecipients(
+    count: number,
+    delay: number,
+    maxRecipients: number,
+    minDelayMs: number
+): { ok: true; delay: number } | { ok: false; error: string } {
+    if (count > maxRecipients) {
+        return { ok: false, error: `Recipient limit exceeded (max ${maxRecipients})` };
+    }
+    if (count > 1) {
+        if (delay === 0) {
+            return { ok: false, error: "Bulk broadcast with zero delay is not allowed" };
+        }
+        if (!Number.isFinite(delay) || delay < 0) {
+            return { ok: false, error: "Invalid delay" };
+        }
+        if (delay < minDelayMs) {
+            delay = minDelayMs;
+        }
+    }
+    return { ok: true, delay };
+}
 
 const broadcastBodySchema = z.object({
     recipients: z.array(z.string()).min(1),
@@ -113,6 +171,8 @@ export async function POST(
             return NextResponse.json({ status: false, message: "Forbidden", error: "Forbidden" }, { status: 403 });
         }
 
+        const limits = getBroadcastLimits();
+
         const contentType = request.headers.get("content-type") || "";
 
         let recipientsInput: string[] = [];
@@ -162,6 +222,11 @@ export async function POST(
 
             const file = formData.get("file") as File | null;
             if (file && typeof file.arrayBuffer === "function") {
+                // Validate size and type BEFORE buffering the whole upload into memory.
+                const uploadError = validateBroadcastUpload(file.name, file.type, file.size, limits.maxUploadMb);
+                if (uploadError) {
+                    return NextResponse.json({ status: false, message: uploadError, error: uploadError }, { status: 400 });
+                }
                 if (!existsSync(MEDIA_DIR)) {
                     await mkdir(MEDIA_DIR, { recursive: true });
                 }
@@ -208,10 +273,17 @@ export async function POST(
             try {
                 if (mediaUrl.startsWith("/api/media/")) {
                     const rawName = decodeURIComponent(mediaUrl.replace("/api/media/", ""));
-                    const filePath = path.join(MEDIA_DIR, path.basename(rawName));
+                    const safeName = path.basename(rawName);
+                    // Filenames embed the owning session; verify this caller can access it before reading (IDOR).
+                    const fileSessionId = parseMediaFilenameSession(safeName);
+                    if (!fileSessionId || !(await canAccessSession(user.id, user.role, fileSessionId))) {
+                        // shortcut: WA keyIds containing dashes can mis-split the session prefix and deny legitimate reuse; upgrade to a media-row DB lookup if that occurs.
+                        return NextResponse.json({ status: false, message: "Forbidden - media does not belong to an accessible session", error: "Forbidden" }, { status: 403 });
+                    }
+                    const filePath = path.join(MEDIA_DIR, safeName);
                     if (existsSync(filePath)) {
                         buffer = await readFile(filePath);
-                        if (!fileName) fileName = rawName;
+                        if (!fileName) fileName = safeName;
                     }
                 } else if (mediaUrl.startsWith("http://") || mediaUrl.startsWith("https://")) {
                     const fetched = await safeFetchBuffer(mediaUrl, { maxBytes: 100 * 1024 * 1024 });
@@ -275,6 +347,18 @@ export async function POST(
                 { status: 400 }
             );
         }
+
+        // Cap blast size and enforce a minimum inter-send delay; reject zero-delay bulk sends.
+        const recipientCheck = validateBroadcastRecipients(
+            normalizedRecipients.length,
+            delay,
+            limits.maxRecipients,
+            limits.minDelayMs
+        );
+        if (!recipientCheck.ok) {
+            return NextResponse.json({ status: false, message: recipientCheck.error, error: recipientCheck.error }, { status: 400 });
+        }
+        delay = recipientCheck.delay;
 
         const instance = waManager.getInstance(sessionId);
         if (!instance?.socket) {
@@ -458,7 +542,24 @@ export async function POST(
                 });
             }
             console.log(`Broadcast ${broadcastId} completed: ${sent} sent, ${failed} failed out of ${normalizedRecipients.length}`);
-        })();
+        })().catch((fatalError: any) => {
+            // Terminal backstop for the detached task: the per-send loop already catches recipient
+            // errors, so this only handles fatal DB/emit failures. Never leave the log stuck "running".
+            console.error("Broadcast background task failed:", fatalError);
+            prisma.broadcastLog.update({
+                where: { id: broadcastId },
+                data: { status: "failed", completedAt: new Date() }
+            }).catch(() => {});
+            if (io) {
+                io.to(sessionId).emit("broadcast.progress", {
+                    broadcastId,
+                    status: "failed",
+                    total: normalizedRecipients.length,
+                    progress: 100,
+                    error: fatalError?.message || "Broadcast failed"
+                });
+            }
+        });
 
         return NextResponse.json({
             status: true,

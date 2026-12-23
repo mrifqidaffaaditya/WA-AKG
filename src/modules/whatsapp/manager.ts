@@ -5,6 +5,7 @@ import { WhatsAppInstance } from "./instance";
 import { Server } from "socket.io";
 import { initScheduler } from "@/lib/cron";
 import { logger } from "@/lib/logger";
+import { antispam } from "./antispam";
 
 export class WhatsAppManager {
     private static instance: WhatsAppManager;
@@ -123,14 +124,16 @@ export class WhatsAppManager {
             logger.info("Manager", `Removing session ${sessionId} from memory.`);
             this.sessions.delete(sessionId);
         }
+        // Release rate-limit history/queues/config cache for stopped/logged-out/deleted sessions.
+        antispam.clearSession(sessionId);
     }
 
     async deleteSession(sessionId: string) {
         const instance = this.sessions.get(sessionId);
         if (instance) {
             await instance.shutdown();
-            this.sessions.delete(sessionId);
         }
+        this.removeInstance(sessionId);
         await prisma.session.delete({ where: { sessionId } });
     }
 
@@ -144,8 +147,8 @@ export class WhatsAppManager {
                 where: { sessionId },
                 data: { status: "STOPPED" }
             }).catch(() => {});
-            // Remove from memory immediately
-            this.sessions.delete(sessionId);
+            // Remove from memory immediately (removeInstance also clears antispam queues/history)
+            this.removeInstance(sessionId);
         }
     }
 
@@ -160,7 +163,7 @@ export class WhatsAppManager {
             return;
         }
 
-        const session = await prisma.session.findUnique({ where: { sessionId } });
+        const session = await prisma.session.findUnique({ where: { sessionId }, select: { userId: true } });
         if (!session) throw new Error("Session not found");
 
         // Create fresh instance

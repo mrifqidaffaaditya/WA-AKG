@@ -82,13 +82,21 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
         // Fetch session ID and Bot Config once per batch (optimization)
         const session = await prisma.session.findUnique({
             where: { sessionId },
-            // @ts-ignore
-            include: { botConfig: true }
+            select: {
+                id: true,
+                botConfig: {
+                    select: {
+                        enabled: true,
+                        autoReplyMode: true,
+                        autoReplyAllowedJids: true,
+                        autoReplyBlockedJids: true
+                    }
+                }
+            }
         });
 
         if (!session) return;
 
-        // @ts-ignore
         let config = (session as any).botConfig;
 
         if (!config) {
@@ -106,6 +114,9 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
         logger.debug("AutoReply", `Processing for ${sessionId}. Config: ${config ? "Found" : "Missing"}, ${config?.enabled ? "Enabled" : "Disabled"}`);
 
         if (!config || !config.enabled) return;
+
+        // Rules are session-level; fetch once per batch and reuse for every eligible message.
+        let rulesCache: any = null;
 
         for (const msg of messages) {
             const fromMe = msg.key.fromMe || false;
@@ -131,14 +142,16 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
             if (!text) continue;
 
             try {
-                // Fetch rules for this session
-                const rules = await prisma.autoReply.findMany({
-                    where: {
-                        session: {
-                            sessionId: sessionId
+                if (!rulesCache) {
+                    rulesCache = await prisma.autoReply.findMany({
+                        where: {
+                            session: {
+                                sessionId: sessionId
+                            }
                         }
-                    }
-                });
+                    });
+                }
+                const rules = rulesCache;
 
                 for (const rule of rules) {
                     let match = false;

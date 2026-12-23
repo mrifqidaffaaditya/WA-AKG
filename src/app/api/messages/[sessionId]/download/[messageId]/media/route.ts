@@ -4,6 +4,24 @@ import { prisma } from "@/lib/prisma";
 import fs from "fs";
 import path from "path";
 
+// Strip CR/LF, quotes, backslashes and ASCII control chars so a stored filename cannot inject response headers.
+export function sanitizeMediaFileName(raw: string): string {
+    const base = path.basename(String(raw || "media"));
+    const cleaned = base.replace(/[\r\n"\\\x00-\x1f\x7f]/g, "_").replace(/[\\/]/g, "_");
+    return cleaned.slice(0, 255) || "media";
+}
+
+// Only relative or same-origin absolute URLs may be redirected; cross-origin external URLs are refused.
+export function isSameOriginMediaUrl(mediaUrl: string, requestUrl: string): boolean {
+    try {
+        const target = new URL(mediaUrl, requestUrl);
+        const origin = new URL(requestUrl);
+        return (target.protocol === "http:" || target.protocol === "https:") && target.origin === origin.origin;
+    } catch {
+        return false;
+    }
+}
+
 // GET: Download media from message
 export async function GET(
     request: NextRequest,
@@ -31,7 +49,16 @@ export async function GET(
             return NextResponse.json({ status: false, message: "Message not found", error: "Message not found" }, { status: 404 });
         }
 
-        if (message.sessionId !== sessionId) {
+        // message.sessionId is the internal Session CUID; the route param is the user-facing slug (or CUID).
+        const dbSession = await prisma.session.findFirst({
+            where: { OR: [{ id: sessionId }, { sessionId: sessionId }] },
+            select: { id: true }
+        });
+        if (!dbSession) {
+            return NextResponse.json({ status: false, message: "Session not found", error: "Session not found" }, { status: 404 });
+        }
+
+        if (message.sessionId !== dbSession.id) {
             return NextResponse.json({ status: false, message: "Message does not belong to this session", error: "Message does not belong to this session" }, { status: 403 });
         }
 
@@ -39,9 +66,12 @@ export async function GET(
             return NextResponse.json({ status: false, message: "Message has no media", error: "Message has no media" }, { status: 404 });
         }
 
-        // If mediaUrl is a local path, return it
-        // If it's external URL, redirect to it
-        if (message.mediaUrl.startsWith('http')) {
+        // External http(s) mediaUrl would be a blind open redirect: only same-origin/relative URLs
+        // may redirect, and remote bytes are never proxied through this endpoint.
+        if (/^https?:\/\//i.test(message.mediaUrl)) {
+            if (!isSameOriginMediaUrl(message.mediaUrl, request.url)) {
+                return NextResponse.json({ status: false, message: "External media URL is not allowed", error: "External redirect refused" }, { status: 400 });
+            }
             return NextResponse.redirect(message.mediaUrl);
         }
 
@@ -71,8 +101,8 @@ export async function GET(
             : message.type === 'DOCUMENT' ? 'application/pdf'
             : 'application/octet-stream';
 
-        // Extract filename from path
-        const fileName = path.basename(message.mediaUrl);
+        // Extract and sanitize filename to prevent CR/LF/header injection.
+        const fileName = sanitizeMediaFileName(message.mediaUrl);
 
         return new NextResponse(fileBuffer, {
             headers: {

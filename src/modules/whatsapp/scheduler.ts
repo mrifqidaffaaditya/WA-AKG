@@ -11,7 +11,9 @@ const checkScheduledMessages = async () => {
             where: {
                 status: "PENDING",
                 sendAt: { lte: now }
-            }
+            },
+            // shortcut: getInstance() is keyed by business sessionId while ScheduledMessage.sessionId is the DB cuid, so this poller never matches a live instance (lib/cron.ts is the real sender). take only bounds the redundant 30s scan; remove this poller + its startScheduler() call when code deletion is allowed.
+            take: 100
         });
 
         if (pendingMessages.length > 0) {

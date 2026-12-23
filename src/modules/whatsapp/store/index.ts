@@ -55,7 +55,9 @@ export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server |
 
         // Fetch Bot Config for auto-read & welcome message
         const config = await prisma.botConfig.findUnique({
-            where: { sessionId: dbSessionId }
+            where: { sessionId: dbSessionId },
+            // Only autoRead + welcomeMessage are read in this hot messages.upsert path; avoid loading the full row (API keys, spam/JID config).
+            select: { autoRead: true, welcomeMessage: true }
         });
 
         for (const msg of messages) {

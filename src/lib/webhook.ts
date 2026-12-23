@@ -31,6 +31,44 @@ interface WebhookPayload {
 }
 
 /**
+ * User ids whose GLOBAL (sessionId = null) webhooks may receive this session's
+ * events. H-07: superadmin cross-tenant fan-out is opt-in via
+ * SUPERADMIN_GLOBAL_WEBHOOKS (default false). When off, globals only fire for
+ * sessions owned by or explicitly shared with their owner (session owner +
+ * current collaborators); superadmin ids are not added to the fan-out.
+ */
+export function globalWebhookFanoutIds(
+    ownerId: string,
+    collaboratorIds: string[],
+    superadminIds: string[],
+    allowSuperadminCrossTenant: boolean
+): string[] {
+    const ids = new Set<string>([ownerId, ...collaboratorIds]);
+    if (allowSuperadminCrossTenant) {
+        for (const id of superadminIds) ids.add(id);
+    }
+    return [...ids];
+}
+
+/**
+ * H-12 defense in depth: a session-specific webhook may deliver only when its
+ * owner is the session owner, a current SessionAccess collaborator, or a
+ * superadmin. Revoked/ex-collaborator owners are denied.
+ */
+export function isSessionWebhookAuthorized(
+    webhookUserId: string,
+    ownerId: string,
+    collaboratorIds: string[],
+    superadminIds: string[]
+): boolean {
+    return (
+        webhookUserId === ownerId ||
+        collaboratorIds.includes(webhookUserId) ||
+        superadminIds.includes(webhookUserId)
+    );
+}
+
+/**
  * Dispatch webhook to all matching endpoints
  */
 export async function dispatchWebhook(
@@ -50,28 +88,36 @@ export async function dispatchWebhook(
             return;
         }
 
-        // Find all active webhooks for this user/session, shared access, and superadmins
+        // Current collaborators with access to this session.
         const accesses = await prisma.sessionAccess.findMany({
             where: { sessionId: session.id },
             select: { userId: true }
         });
-        
+        const collaboratorIds = accesses.map(a => a.userId);
+
         const superadmins = await prisma.user.findMany({
             where: { role: 'SUPERADMIN' },
             select: { id: true }
         });
-        
-        const userIds = [
-            session.userId, 
-            ...accesses.map(a => a.userId),
-            ...superadmins.map(s => s.id)
-        ];
+        const superadminIds = superadmins.map(s => s.id);
+
+        // H-07: superadmin-owned GLOBAL webhooks no longer fan out to every
+        // tenant by default. Opt in with SUPERADMIN_GLOBAL_WEBHOOKS=true;
+        // otherwise globals only fire for sessions owned by or shared with
+        // their owner (session owner + current collaborators).
+        const allowSuperadminCrossTenant = process.env.SUPERADMIN_GLOBAL_WEBHOOKS === "true";
+        const fanoutUserIds = globalWebhookFanoutIds(
+            session.userId,
+            collaboratorIds,
+            superadminIds,
+            allowSuperadminCrossTenant
+        );
 
         const webhooks = await prisma.webhook.findMany({
             where: {
                 isActive: true,
                 OR: [
-                    { sessionId: null, userId: { in: userIds } }, // Global webhooks
+                    { sessionId: null, userId: { in: fanoutUserIds } }, // Global webhooks
                     { sessionId: session.id } // Session-specific webhooks
                 ]
             }
@@ -88,6 +134,24 @@ export async function dispatchWebhook(
 
         // Dispatch to all matching webhooks
         for (const webhook of webhooks) {
+            // H-12 defense in depth: a session-specific webhook whose owner is
+            // no longer the owner, a current collaborator, or a superadmin
+            // (e.g. revoked access) is skipped and deactivated. Global
+            // webhooks are already scoped by fanoutUserIds above.
+            if (
+                webhook.sessionId === session.id &&
+                !isSessionWebhookAuthorized(webhook.userId, session.userId, collaboratorIds, superadminIds)
+            ) {
+                logger.warn(
+                    "Webhook",
+                    `Skipping webhook ${webhook.id}: owner ${webhook.userId} is no longer authorized for session ${sessionId}`
+                );
+                prisma.webhook
+                    .update({ where: { id: webhook.id }, data: { isActive: false } })
+                    .catch(err => logger.error("Webhook", `Failed to deactivate unauthorized webhook ${webhook.id}:`, err));
+                continue;
+            }
+
             // Check if this webhook subscribes to this event
             const events = (webhook.events as string[]) || [];
             if (!events.includes(event) && !events.includes("*")) {

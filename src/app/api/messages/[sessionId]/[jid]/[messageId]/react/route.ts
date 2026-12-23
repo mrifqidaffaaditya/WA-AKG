@@ -1,6 +1,7 @@
 import { NextResponse, NextRequest } from "next/server";
 import { waManager } from "@/modules/whatsapp/manager";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { prisma } from "@/lib/prisma";
 
 // POST: Send reaction to message
 export async function POST(
@@ -35,16 +36,41 @@ export async function POST(
 
         const decodedJid = decodeURIComponent(jid);
 
+        // Derive the real message ownership from the stored row; never trust client-supplied fromMe/participant.
+        let fromMe = false;
+        let participant: string | undefined;
+        let targetJid = decodedJid;
+        const dbSession = await prisma.session.findFirst({
+            where: { OR: [{ id: sessionId }, { sessionId: sessionId }] },
+            select: { id: true }
+        });
+        const stored = dbSession ? await prisma.message.findFirst({
+            where: { sessionId: dbSession.id, OR: [{ keyId: messageId }, { id: messageId }] },
+            select: { remoteJid: true, senderJid: true, fromMe: true }
+        }) : null;
+
+        if (stored) {
+            fromMe = stored.fromMe;
+            targetJid = stored.remoteJid || decodedJid;
+            if (targetJid.endsWith("@g.us")) {
+                const raw = stored.fromMe ? instance.socket.user?.id : (stored.senderJid || stored.remoteJid);
+                if (raw) {
+                    const [userPart, domain] = raw.split("@");
+                    const cleanUser = (userPart || "").split(":")[0];
+                    participant = domain ? `${cleanUser}@${domain}` : cleanUser;
+                }
+            }
+        } else {
+            // shortcut: uncatalogued message keys default to fromMe:false; reactions to own missing messages may mis-key until message persistence covers them.
+        }
+
         // Send reaction (empty string removes reaction)
-        // Note: fromMe is hardcoded to false as per previous implementation
-        await instance.socket.sendMessage(decodedJid, {
+        const reactKey: any = { remoteJid: targetJid, fromMe, id: messageId };
+        if (participant) reactKey.participant = participant;
+        await instance.socket.sendMessage(targetJid, {
             react: {
                 text: emoji,
-                key: {
-                    remoteJid: decodedJid,
-                    fromMe: false,
-                    id: messageId
-                }
+                key: reactKey
             }
         });
 

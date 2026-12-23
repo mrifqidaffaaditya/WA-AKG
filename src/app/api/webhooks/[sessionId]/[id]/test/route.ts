@@ -1,6 +1,6 @@
 import { NextResponse, NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { getAuthenticatedUser, canAccessSession, isAdmin } from "@/lib/api-auth";
 import { testWebhook } from "@/lib/webhook";
 
 export async function POST(
@@ -34,12 +34,14 @@ export async function POST(
         return NextResponse.json({ status: false, message: "Session not found", error: "Session not found" }, { status: 404 });
     }
 
-    // Verify webhook access
+    // Verify webhook access. H-01: non-admins only match their own webhooks.
     const webhook = await prisma.webhook.findFirst({
         where: {
             id,
             OR: [
-                { sessionId: session.id },
+                isAdmin(user.role)
+                    ? { sessionId: session.id }
+                    : { sessionId: session.id, userId: user.id },
                 { sessionId: null, userId: user.id }
             ]
         }

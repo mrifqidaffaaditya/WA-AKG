@@ -18,7 +18,10 @@ export function initScheduler() {
                     }
                 },
                 include: {
-                    session: true
+                    session: {
+                        // Only the business sessionId is used below; don't load the full Session row (qr/config blobs) for every due message.
+                        select: { sessionId: true }
+                    }
                 }
             });
 
@@ -95,11 +98,21 @@ export function initScheduler() {
                             data: { status: "FAILED" } // Failed to send
                         });
                     } else {
-                        const interval = cronParser.parse(msg.cronExpression, { tz: "Asia/Jakarta" });
-                        await prisma.scheduledMessage.update({
-                            where: { id: msg.id },
-                            data: { sendAt: interval.next().toDate() }
-                        });
+                        try {
+                            const interval = cronParser.parse(msg.cronExpression, { tz: "Asia/Jakarta" });
+                            await prisma.scheduledMessage.update({
+                                where: { id: msg.id },
+                                data: { sendAt: interval.next().toDate() }
+                            });
+                        } catch (advanceError) {
+                            // Invalid/unparseable cron expression: don't leave it PENDING with a past
+                            // sendAt to retry every minute and abort the rest of the batch.
+                            logger.error("Cron", `Invalid cron expression for ${msg.id}; marking FAILED`, advanceError);
+                            await prisma.scheduledMessage.update({
+                                where: { id: msg.id },
+                                data: { status: "FAILED" }
+                            }).catch(() => {});
+                        }
                     }
                 }
             }
